@@ -63,9 +63,14 @@ func TestValueActions(t *testing.T) {
 	if !ok || a.Args[0] != int32(1) {
 		t.Errorf("value pressAction: %+v ok=%v", a, ok)
 	}
-	a, ok = releaseAction(val)
-	if !ok || a.Args[0] != int32(1) { // fallback: press value when ReleaseValue unset
-		t.Errorf("value releaseAction fallback: %+v ok=%v", a, ok)
+	// A release edge of a "pressed" binding must NOT repeat the press payload:
+	// that would fire a one-shot twice (regression: Go+ executed twice).
+	if a, ok = releaseAction(val); ok {
+		t.Errorf("releaseAction without ReleaseValue must do nothing: %+v", a)
+	}
+	// `trigger: released` bindings do fall back to the press payload.
+	if a, ok = releaseOnlyAction(val); !ok || a.Args[0] != int32(1) {
+		t.Errorf("releaseOnlyAction fallback: %+v ok=%v", a, ok)
 	}
 
 	fader := config.Binding{
@@ -209,5 +214,104 @@ func TestConductorDispatchMomentary(t *testing.T) {
 	}
 	if act.Args[0] != int32(1) {
 		t.Errorf("press arg = %v, want int32(1)", act.Args[0])
+	}
+}
+
+// A pad/button mapped to a grandMA3 executor key must look like a physical key:
+// value 1 on press, 0 on release. That is what lets MA3 apply the executor's
+// own key function (Flash/Temp need the release, Toggle must not double-fire).
+func TestConductorKeyEmulationPressRelease(t *testing.T) {
+	resetFakes()
+	pressV, relV := 1.0, 0.0
+	cfg := config.Config{
+		Version: 1, HTTP: config.HTTPConfig{Listen: "127.0.0.1:0"},
+		Sources: []config.SourceConfig{{ID: "wing", Type: "fake"}},
+		Targets: []config.TargetConfig{{ID: "out", Type: "fake"}},
+		Bindings: []config.Binding{{
+			Source: "wing", Control: "pad-0-0", Trigger: config.TriggerPressed,
+			Mode: config.ModeMomentary, Target: "out",
+			Action: config.ActionConfig{Type: config.ActionValue, Address: "/Page1/Key201",
+				PressValue: &pressV, ReleaseValue: &relV},
+		}},
+	}
+	c := NewConductor(cfg, NopSink{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go c.Run(ctx)
+
+	src, err := waitFor(func() (*fakeSource, bool) { s := fakeSrc("wing"); return s, s != nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	src.events <- Event{SourceID: "wing", Control: "pad-0-0", Kind: EventPressed, Value: 1, When: time.Now()}
+	time.Sleep(60 * time.Millisecond)
+	src.events <- Event{SourceID: "wing", Control: "pad-0-0", Kind: EventReleased, Value: 0, When: time.Now()}
+	time.Sleep(120 * time.Millisecond)
+
+	tgt := fakeTgt("out")
+	var got []Action
+	for {
+		select {
+		case a := <-tgt.sent:
+			got = append(got, a)
+			continue
+		default:
+		}
+		break
+	}
+	if len(got) != 2 {
+		t.Fatalf("want press+release (2 actions), got %d: %+v", len(got), got)
+	}
+	if got[0].Args[0] != int32(1) || got[1].Args[0] != int32(0) {
+		t.Errorf("payloads = %v / %v, want 1 then 0", got[0].Args[0], got[1].Args[0])
+	}
+	for _, a := range got {
+		if a.Address != "/Page1/Key201" {
+			t.Errorf("address = %q", a.Address)
+		}
+	}
+}
+
+// A one-shot command (Go+) must fire once per press and nothing on release.
+func TestConductorCommandFiresOncePerPress(t *testing.T) {
+	resetFakes()
+	cfg := config.Config{
+		Version: 1, HTTP: config.HTTPConfig{Listen: "127.0.0.1:0"},
+		Sources: []config.SourceConfig{{ID: "wing", Type: "fake"}},
+		Targets: []config.TargetConfig{{ID: "out", Type: "fake"}},
+		Bindings: []config.Binding{{
+			Source: "wing", Control: "pad-0-0", Trigger: config.TriggerPressed,
+			Mode: config.ModeMomentary, Target: "out",
+			Action: config.ActionConfig{Type: config.ActionCommand, Address: "/cmd",
+				Command: "Go+ Page 1.201"},
+		}},
+	}
+	c := NewConductor(cfg, NopSink{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go c.Run(ctx)
+
+	src, err := waitFor(func() (*fakeSource, bool) { s := fakeSrc("wing"); return s, s != nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	src.events <- Event{SourceID: "wing", Control: "pad-0-0", Kind: EventPressed, Value: 1, When: time.Now()}
+	time.Sleep(60 * time.Millisecond)
+	src.events <- Event{SourceID: "wing", Control: "pad-0-0", Kind: EventReleased, Value: 0, When: time.Now()}
+	time.Sleep(120 * time.Millisecond)
+
+	tgt := fakeTgt("out")
+	var got []Action
+	for {
+		select {
+		case a := <-tgt.sent:
+			got = append(got, a)
+			continue
+		default:
+		}
+		break
+	}
+	if len(got) != 1 {
+		t.Fatalf("Go+ must fire exactly once per press, got %d: %+v", len(got), got)
 	}
 }

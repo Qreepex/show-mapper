@@ -312,8 +312,11 @@ func (c *Conductor) handleEvent(ev Event, src Source) {
 
 		// release edge: pairs with `trigger: pressed` (momentary = press+release)
 		// as well as standalone `trigger: released` bindings.
-		case ev.Kind == EventReleased && (b.Trigger == config.TriggerPressed || b.Trigger == config.TriggerReleased):
+		case ev.Kind == EventReleased && b.Trigger == config.TriggerPressed:
 			c.dispatchRelease(b)
+
+		case ev.Kind == EventReleased && b.Trigger == config.TriggerReleased:
+			c.dispatchReleaseOnly(b)
 
 		case b.Trigger == config.TriggerHold && ev.Kind == EventPressed:
 			c.armHold(b)
@@ -355,9 +358,22 @@ func (c *Conductor) dispatchRelease(b config.Binding) {
 	if b.Mode == config.ModeToggle {
 		return // toggle: release edges don't re-send
 	}
+	// Only an explicitly configured release payload is sent here (Flash Off,
+	// Temp Off, Key 0). A press-only action (Go+, Pause, ...) must not fire
+	// again on release.
 	act, ok := releaseAction(b)
 	if !ok || act.Address == "" {
-		return // nothing configured for release — normal for buttons
+		return // nothing configured for release: normal for buttons
+	}
+	c.send(b, act)
+}
+
+// dispatchReleaseOnly handles `trigger: released` bindings: the release edge is
+// their only edge, so the press payload is used when no release value is set.
+func (c *Conductor) dispatchReleaseOnly(b config.Binding) {
+	act, ok := releaseOnlyAction(b)
+	if !ok || act.Address == "" {
+		return
 	}
 	c.send(b, act)
 }

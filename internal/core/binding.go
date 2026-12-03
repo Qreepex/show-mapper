@@ -44,9 +44,14 @@ func pressAction(b config.Binding) (Action, bool) {
 }
 
 // ReleaseAction resolves the payload for a "release" (toggle-off / momentary
-// pair side / released-trigger edge). Falls back to the press payload when no
-// release-specific value is configured — so `trigger: released` bindings work
-// with only a press payload set.
+// pair side / released-trigger edge).
+//
+// For a "pressed" binding the release edge is the *second half of the same
+// gesture*, so it must never re-send the press payload: a one-shot command
+// (gma3.go "Go+ Page 1.201", Pause, ...) would otherwise fire twice per press.
+// A release payload is used only when it is explicitly configured (Flash Off,
+// Temp Off, Key 0). Bindings with `trigger: released` fire their press payload
+// on the release edge by design (see releaseOnlyAction).
 func releaseAction(b config.Binding) (Action, bool) {
 	if b.Action.Type == config.ActionTypePreset {
 		b2, err := resolvePreset(b)
@@ -59,26 +64,58 @@ func releaseAction(b config.Binding) (Action, bool) {
 	base := Action{BindingID: b.Key(), TargetID: b.Target, Kind: ActionKind(b.Action.Type), Address: b.Action.Address}
 	switch b.Action.Type {
 	case config.ActionCommand:
-		if b.Action.ReleaseCommand != "" {
-			base.Args = []any{b.Action.ReleaseCommand}
-			return base, true
+		if b.Action.ReleaseCommand == "" {
+			return Action{}, false // no release side: nothing to send
 		}
-		// release trigger without a release command: fall back to press command
-		if b.Action.Command != "" {
-			base.Args = []any{b.Action.Command}
-			return base, true
+		base.Args = []any{b.Action.ReleaseCommand}
+		return base, true
+	case config.ActionValue:
+		if b.Action.ReleaseValue == nil {
+			return Action{}, false
 		}
-		return Action{}, false
+		base.Args = []any{numericArg(*b.Action.ReleaseValue, b.Action.ValueType)}
+		return base, true
+	}
+	return Action{}, false
+}
+
+// releaseOnlyAction resolves the payload for a `trigger: released` binding: the
+// release edge is the binding's *only* edge, so it falls back to the press
+// payload when no release-specific value is configured.
+func releaseOnlyAction(b config.Binding) (Action, bool) {
+	if b.Action.Type == config.ActionTypePreset {
+		b2, err := resolvePreset(b)
+		if err != nil {
+			slog.Warn("preset resolve failed", "binding", b.Key(), "preset", b.Action.Preset, "err", err)
+			return Action{}, false
+		}
+		return releaseOnlyAction(b2)
+	}
+	switch b.Action.Type {
+	case config.ActionCommand:
+		cmd := b.Action.ReleaseCommand
+		if cmd == "" {
+			cmd = b.Action.Command
+		}
+		if cmd == "" {
+			return Action{}, false
+		}
+		return Action{
+			BindingID: b.Key(), TargetID: b.Target, Kind: ActionKindCommand,
+			Address: b.Action.Address, Args: []any{cmd},
+		}, true
 	case config.ActionValue:
 		v := b.Action.ReleaseValue
 		if v == nil {
-			v = b.Action.PressValue // fallback for release-trigger bindings
+			v = b.Action.PressValue
 		}
 		if v == nil {
 			return Action{}, false
 		}
-		base.Args = []any{numericArg(*v, b.Action.ValueType)}
-		return base, true
+		return Action{
+			BindingID: b.Key(), TargetID: b.Target, Kind: ActionKindValue,
+			Address: b.Action.Address, Args: []any{numericArg(*v, b.Action.ValueType)},
+		}, true
 	}
 	return Action{}, false
 }
