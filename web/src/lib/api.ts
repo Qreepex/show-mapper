@@ -24,7 +24,7 @@ export const api = {
   config: () => req<Config>("/api/config"),
   state: () => req<{ connectors: ConnectorState[]; configPath: string }>("/api/state"),
   saveConfig: (cfg: Config) =>
-    req<{ ok: boolean }>("/api/config", {
+    req<{ ok: boolean; warnings?: string[] }>("/api/config", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(cfg),
@@ -43,6 +43,8 @@ export const api = {
       throw new ApiError(Array.isArray(body.errors) ? body.errors : [res.statusText]);
     }
   },
+  /** Non-fatal config problems (dangling source/target references, ...). */
+  configWarnings: () => req<{ warnings: string[] }>("/api/config/warnings"),
   /** Resolve a helper-module action preset (e.g. gma3.go) into an ActionConfig. */
   resolvePreset: (id: string, params: Record<string, unknown>) =>
     req<ActionConfig>("/api/presets/resolve", {

@@ -450,7 +450,10 @@ func (c *Conductor) send(b config.Binding, act Action) {
 	tgt, ok := c.targets[b.Target]
 	c.mu.Unlock()
 	if !ok {
-		slog.Warn("binding references missing target", "binding", b.Key(), "target", b.Target)
+		// Dangling reference (target renamed/deleted): reported once by
+		// config.Warnings(), so stay quiet here - this runs per event and
+		// would otherwise flood the log at show time.
+		slog.Debug("binding references missing target", "binding", b.Key(), "target", b.Target)
 		return
 	}
 

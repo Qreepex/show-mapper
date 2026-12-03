@@ -7,6 +7,8 @@ import type { Config, Meta } from "./types";
 export interface SaveMsg {
   text: string;
   ok: boolean;
+  /** Non-fatal problems (e.g. bindings pointing at a removed source). */
+  warnings?: string[];
 }
 
 export class ConfigDraft {
@@ -32,12 +34,29 @@ export class ConfigDraft {
       this.cfg.updates = undefined; // empty repo = feature off
     }
     try {
-      await api.saveConfig(this.cfg);
-      this.msg = { text: "Saved — connectors reloaded.", ok: true };
+      const res = await api.saveConfig(this.cfg);
+      const warnings = res.warnings ?? [];
+      this.msg = {
+        text:
+          warnings.length > 0
+            ? `Saved - connectors reloaded, but ${warnings.length} issue(s) need attention:`
+            : "Saved - connectors reloaded.",
+        ok: true,
+        warnings,
+      };
       return true;
     } catch (e) {
       this.msg = { text: e instanceof ApiError ? e.errors.join("\n") : String(e), ok: false };
       return false;
+    }
+  }
+
+  /** Non-fatal config problems reported by the backend. */
+  async warnings(): Promise<string[]> {
+    try {
+      return (await api.configWarnings()).warnings;
+    } catch {
+      return [];
     }
   }
 
@@ -47,7 +66,7 @@ export class ConfigDraft {
     try {
       await api.importSection(file);
       await this.reload();
-      this.msg = { text: "Section imported (upserted by id).", ok: true };
+      this.msg = { text: "Section imported (upserted by id).", ok: true, warnings: await this.warnings() };
     } catch (e) {
       this.msg = { text: e instanceof ApiError ? e.errors.join("\n") : String(e), ok: false };
     }
@@ -59,7 +78,7 @@ export class ConfigDraft {
     try {
       await api.importConfig(file);
       await this.reload();
-      this.msg = { text: "Config imported & applied.", ok: true };
+      this.msg = { text: "Config imported & applied.", ok: true, warnings: await this.warnings() };
     } catch (e) {
       this.msg = { text: e instanceof ApiError ? e.errors.join("\n") : String(e), ok: false };
     }

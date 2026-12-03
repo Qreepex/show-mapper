@@ -47,6 +47,7 @@ func New(cfgFile *config.File, cond *core.Conductor, hub *Hub) *Server {
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/meta", s.handleMeta)
 	mux.HandleFunc("GET /api/config", s.handleGetConfig)
+	mux.HandleFunc("GET /api/config/warnings", s.handleConfigWarnings)
 	mux.HandleFunc("PUT /api/config", s.handlePutConfig)
 	mux.HandleFunc("GET /api/config/export", s.handleExportConfig)
 	mux.HandleFunc("POST /api/config/import", s.handleImportConfig)
@@ -206,6 +207,21 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.cfgFile.Get())
 }
 
+// handleConfigWarnings returns the non-fatal config problems (e.g. bindings
+// pointing at a renamed/deleted source). The UI shows them as a hint; they
+// never block a save.
+func (s *Server) handleConfigWarnings(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"warnings": nonNil(s.cfgFile.Get().Warnings())})
+}
+
+// nonNil keeps `warnings` a JSON array instead of null.
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
 // applyNewConfig validates, persists, reloads and broadcasts a new config —
 // shared by the JSON PUT and the YAML import endpoints.
 func (s *Server) applyNewConfig(cfg config.Config) error {
@@ -235,7 +251,7 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "warnings": nonNil(s.cfgFile.Get().Warnings())})
 }
 
 // handleExportConfig lets users download the current config as YAML
@@ -270,7 +286,7 @@ func (s *Server) handleImportConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "warnings": nonNil(s.cfgFile.Get().Warnings())})
 }
 
 // handleExportSection downloads a single section (bindings|sources|targets|profiles)

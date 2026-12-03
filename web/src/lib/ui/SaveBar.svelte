@@ -9,7 +9,7 @@
     children,
   }: {
     onsave: () => void;
-    msg?: { text: string; ok: boolean } | null;
+    msg?: { text: string; ok: boolean; warnings?: string[] } | null;
     children?: Snippet;
   } = $props();
 </script>
@@ -27,5 +27,8 @@
     align-items: center;
     flex-wrap: wrap;
     margin-bottom: 1rem;
+  }
+  .savebar :global(.msg) {
+    flex-basis: 100%;
   }
 </style>

@@ -508,8 +508,56 @@ func (c *Config) applyDefaults() {
 	}
 }
 
+// Warnings reports non-fatal problems: things that will not stop the config
+// from loading, but mean some entries stay inert until the user fixes them.
+//
+// Today that is dangling references - a binding pointing at a source or target
+// id that no longer exists (typical after renaming/deleting an instance).
+// These are intentionally not validation errors so that an in-progress edit
+// can always be saved; the conductor skips such bindings at dispatch time.
+func (c Config) Warnings() []string {
+	srcIDs := map[string]bool{}
+	for _, s := range c.Sources {
+		srcIDs[s.ID] = true
+	}
+	tgtIDs := map[string]bool{}
+	for _, t := range c.Targets {
+		tgtIDs[t.ID] = true
+	}
+
+	var out []string
+	missingSources := map[string]int{}
+	missingTargets := map[string]int{}
+	for _, b := range c.Bindings {
+		if b.Source != "" && !srcIDs[b.Source] {
+			missingSources[b.Source]++
+		}
+		if b.Target != "" && !tgtIDs[b.Target] {
+			missingTargets[b.Target]++
+		}
+	}
+	// Group per missing id: one line per id instead of one per binding (a
+	// preconfigured mapping can easily add 16+ bindings at once).
+	for _, id := range sortedCountKeys(missingSources) {
+		out = append(out, fmt.Sprintf("%d binding(s) reference the missing source %q - they are inactive until that source exists again", missingSources[id], id))
+	}
+	for _, id := range sortedCountKeys(missingTargets) {
+		out = append(out, fmt.Sprintf("%d binding(s) reference the missing target %q - they are inactive until that target exists again", missingTargets[id], id))
+	}
+	return out
+}
+
+func sortedCountKeys(m map[string]int) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // Validate performs structural validation. It does NOT check connector types
-// or profile names — those live in the registry and are verified at startup;
+// or profile names - those live in the registry and are verified at startup;
 // unknown types produce per-instance errors instead of a fatal config error.
 func (c Config) Validate() error {
 	var errs []error
@@ -601,11 +649,15 @@ func (c Config) Validate() error {
 	seenKeys := map[string]bool{}
 	for i, b := range c.Bindings {
 		where := fmt.Sprintf("binding[%d] (%s)", i, b.Key())
-		if !srcIDs[b.Source] {
-			errs = append(errs, fmt.Errorf("%s: unknown source %q", where, b.Source))
+		// Dangling source/target references are deliberately NOT errors: renaming
+		// or deleting an instance from the UI must never make the config
+		// unsavable (a half-finished edit has to be storable). They are reported
+		// by Warnings() and the conductor skips them at dispatch time.
+		if b.Source == "" {
+			errs = append(errs, fmt.Errorf("%s: source is required", where))
 		}
-		if !tgtIDs[b.Target] {
-			errs = append(errs, fmt.Errorf("%s: unknown target %q", where, b.Target))
+		if b.Target == "" {
+			errs = append(errs, fmt.Errorf("%s: target is required", where))
 		}
 		if b.Control == "" {
 			errs = append(errs, fmt.Errorf("%s: control is required", where))
