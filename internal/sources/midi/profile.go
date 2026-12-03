@@ -50,7 +50,7 @@ type ledBackend interface {
 // profiles holds all registered profiles. ORDER MATTERS for auto-detection:
 // "APC mini" is a substring of the "APC mini mk2" port name, so the mk2
 // profile must be matched first.
-var profiles = []*Profile{apcMiniMk2(), apcMini(), mpkMiniMk3()}
+var profiles = []*Profile{apcMiniMk2(), apcMini(), mpkMiniMk3(), akaiMPD32()}
 
 var profileIndex = func() map[string]*Profile {
 	m := map[string]*Profile{}
