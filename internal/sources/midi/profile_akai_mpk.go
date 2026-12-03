@@ -25,24 +25,28 @@ func mpkMiniMk3() *Profile {
 		ledNone{}, nil,
 	)
 
+	// Touch pads: velocity-sensitive, addressed by notes. Registered as pads
+	// (not plain buttons) so the Mappings UI and the preconfigured mappings
+	// treat them like every other board's pads.
 	for i := uint8(1); i <= 8; i++ {
-		p.addButton(15+i, padID(i, "a"), padLabel(i, "A"), true)
+		p.addPadButton(15+i, padID(i, "a"), padLabel(i, "A"))
 	}
 	for i := uint8(1); i <= 8; i++ {
-		p.addButton(31+i, padID(i, "b"), padLabel(i, "B"), true)
-	}
-
-	// Knobs K1–K8: CC 16–23 (absolute).
-	for i := uint8(1); i <= 8; i++ {
-		p.addFader(15+i, knobID(i), knobLabel(i))
+		p.addPadButton(31+i, padID(i, "b"), padLabel(i, "B"))
 	}
 
-	// Thumbstick: CC 80 (X) / CC 81 (Y).
+	// Knobs K1-K8: CC 16-23 (absolute). They are endless encoders, not
+	// faders: kind "encoder" keeps them apart from a fader bank.
+	for i := uint8(1); i <= 8; i++ {
+		p.addEncoder(15+i, knobID(i), knobLabel(i))
+	}
+
+	// Thumbstick: CC 80 (X) / CC 81 (Y), analog axes, so they stay faders.
 	p.addFader(80, "joystick-x", "Joystick X")
 	p.addFader(81, "joystick-y", "Joystick Y")
 
 	// 25-key keyboard: C3 (note 48) through C5 (note 72).
-	// Mapped as momentary buttons (no LED) — usable as a trigger surface
+	// Mapped as momentary buttons (no LED): usable as a trigger surface
 	// when the MPK is used purely for show control, not music.
 	for note := uint8(48); note <= 72; note++ {
 		id, label := noteName(note)

@@ -134,6 +134,16 @@ func (p *Profile) addButton(note uint8, id, label string, hasLED bool) {
 	p.NoteOf[id] = note
 }
 
+// addPadButton registers a velocity/pressure pad that is addressed by a note,
+// but is NOT part of a grid (no row/col). Kind is ControlPad so bindings and
+// the preconfigured mappings treat it as a pad rather than a plain button.
+func (p *Profile) addPadButton(note uint8, id, label string) {
+	c := core.Control{ID: id, Kind: core.ControlPad, Label: label}
+	p.addControl(c)
+	p.Notes[note] = id
+	p.NoteOf[id] = note
+}
+
 // addControl appends the control and keeps the by-ID lookup in sync.
 // The Controls inventory is unique by control ID: one control may be
 // reachable through several message routes (a profile may map both a note

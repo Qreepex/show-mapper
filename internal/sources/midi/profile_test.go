@@ -139,8 +139,8 @@ func TestMpkMiniMk3Mapping(t *testing.T) {
 			t.Errorf("note %d → %q, want %q", note, p.Notes[note], want)
 		}
 		cctl, _ := p.ControlByID(ctrl)
-		if cctl.Kind != core.ControlButton {
-			t.Errorf("pad %q kind %q, want button", ctrl, cctl.Kind)
+		if cctl.Kind != core.ControlPad {
+			t.Errorf("pad %q kind %q, want pad", ctrl, cctl.Kind)
 		}
 	}
 	if got := p.CCs[16]; got != "knob-1" {
@@ -203,5 +203,62 @@ func TestCCButtonThreshold(t *testing.T) {
 	ev, handled := src.ccButtonEvent(16, "knob-1", 64)
 	if handled || ev != nil {
 		t.Fatal("knob CC must NOT be threshold-decoded")
+	}
+}
+
+func TestBuiltinProfileControlKinds(t *testing.T) {
+	// board profile -> kinds that board actually has
+	want := map[string][]core.ControlKind{
+		"apc-mini-mk2": {core.ControlPad, core.ControlFader, core.ControlButton},
+		"apc-mini":     {core.ControlPad, core.ControlFader, core.ControlButton},
+		"akai-mpd32":   {core.ControlPad, core.ControlFader, core.ControlEncoder, core.ControlButton},
+		"mpk-mini-mk3": {core.ControlPad, core.ControlEncoder, core.ControlButton},
+	}
+	for id, kinds := range want {
+		p, ok := ProfileByID(id)
+		if !ok {
+			t.Fatalf("profile %q missing", id)
+		}
+		have := map[core.ControlKind]int{}
+		for _, c := range p.Controls {
+			have[c.Kind]++
+		}
+		for _, k := range kinds {
+			if have[k] == 0 {
+				t.Errorf("profile %q has no %q controls (templates select on kind)", id, k)
+			}
+		}
+	}
+}
+
+func TestMpkPadsArePads(t *testing.T) {
+	p, _ := ProfileByID("mpk-mini-mk3")
+	for _, id := range []string{"pad-a-1", "pad-b-8"} {
+		c, ok := p.ControlByID(id)
+		if !ok {
+			t.Fatalf("control %q missing", id)
+		}
+		if c.Kind != core.ControlPad {
+			t.Errorf("%s kind = %q, want pad", id, c.Kind)
+		}
+	}
+	if got := len(p.NoteOf); got == 0 {
+		t.Error("mpk pads should keep note addressing")
+	}
+}
+
+func TestAPCMasterFaderIsSeparate(t *testing.T) {
+	for _, id := range []string{"apc-mini-mk2", "apc-mini"} {
+		p, _ := ProfileByID(id)
+		c, ok := p.ControlByID("fader-master")
+		if !ok || c.Kind != core.ControlFader {
+			t.Fatalf("%s: fader-master missing or wrong kind: %+v", id, c)
+		}
+		// ... and the channel bank really is fader-1..8
+		for i := 1; i <= 8; i++ {
+			if _, ok := p.ControlByID("fader-" + string(rune('0'+i))); !ok {
+				t.Errorf("%s: fader-%d missing", id, i)
+			}
+		}
 	}
 }
