@@ -105,6 +105,14 @@ func SourceTypeInfos() []TypeInfo {
 	return out
 }
 
+// SourceType returns the TypeInfo of one registered source type.
+func SourceType(typ string) (TypeInfo, bool) {
+	srcMu.RLock()
+	defer srcMu.RUnlock()
+	i, ok := srcInfos[typ]
+	return i, ok
+}
+
 // ---------------------------------------------------------------------------
 // Target registry
 // ---------------------------------------------------------------------------

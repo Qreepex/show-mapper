@@ -55,6 +55,7 @@ func New(cfgFile *config.File, cond *core.Conductor, hub *Hub) *Server {
 	mux.HandleFunc("POST /api/config/import/section", s.handleImportSection)
 	mux.HandleFunc("GET /api/system/interfaces", s.handleInterfaces)
 	mux.HandleFunc("POST /api/presets/resolve", s.handleResolvePreset)
+	mux.HandleFunc("POST /api/templates/expand", s.handleExpandTemplate)
 	mux.HandleFunc("GET /api/update/status", s.handleUpdateStatus)
 	mux.HandleFunc("POST /api/update/check", s.handleUpdateCheck)
 	mux.HandleFunc("POST /api/update/apply", s.handleUpdateApply)
@@ -189,6 +190,7 @@ func (s *Server) handleMeta(w http.ResponseWriter, _ *http.Request) {
 		"controlKinds":   config.ControlKinds,
 		"ledStyles":      config.LEDStyles,
 		"presets":        core.ActionPresetInfos(),
+		"templates":      core.BindingTemplateWireInfos(),
 		"customProfiles": filterCustomProfiles(s.cfgFile.Get().Profiles),
 	})
 }
@@ -389,6 +391,168 @@ func (s *Server) handleResolvePreset(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, action)
 }
+
+// ---------------------------------------------------------------------------
+// preconfigured mappings (binding templates)
+// ---------------------------------------------------------------------------
+
+// templateExpandRequest is the body of POST /api/templates/expand. The
+// server resolves the source's profile itself (so the UI never needs to
+// reimplement profile auto-detection) and returns ready-to-save bindings.
+type templateExpandRequest struct {
+	Template string            `json:"template"`
+	Source   string            `json:"source"`
+	Target   string            `json:"target"`
+	Params   map[string]string `json:"params"`
+}
+
+// handleExpandTemplate expands a binding template into concrete bindings for
+// the current config's source/target pair.
+func (s *Server) handleExpandTemplate(w http.ResponseWriter, r *http.Request) {
+	var req templateExpandRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	cfg := s.cfgFile.Get()
+	src, ok := findSource(cfg, req.Source)
+	if !ok {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown source %q", req.Source))
+		return
+	}
+	tgt, ok := findTarget(cfg, req.Target)
+	if !ok {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("unknown target %q", req.Target))
+		return
+	}
+
+	profile, controls, err := s.controlsForSource(cfg, src)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+
+	bindings, err := core.ExpandBindingTemplate(req.Template, core.TemplateExpandContext{
+		Source:     src.ID,
+		Target:     tgt.ID,
+		TargetType: tgt.Type,
+		Profile:    profile,
+		Controls:   controls,
+		Params:     req.Params,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profile": profile, "bindings": bindings})
+}
+
+// controlsForSource resolves the control inventory of a configured source the
+// same way the connector does at runtime: built-in profile (explicit or
+// auto-detected from the device name) first, then user-defined profiles.
+func (s *Server) controlsForSource(cfg config.Config, src config.SourceConfig) (string, []core.Control, error) {
+	typeInfo, ok := core.SourceType(src.Type)
+	if !ok {
+		return "", nil, fmt.Errorf("source %q: unknown type %q", src.ID, src.Type)
+	}
+
+	profile := src.Profile
+	if profile == "" {
+		device := config.OptionString(src.Options, "device", "")
+		profile = matchProfileID(typeInfo.Profiles, device)
+	}
+	for _, p := range typeInfo.Profiles {
+		if p.ID == profile {
+			return p.ID, p.Controls, nil
+		}
+	}
+	for _, p := range cfg.Profiles {
+		if p.Type == src.Type && p.ID == profile {
+			return p.ID, customProfileControls(p), nil
+		}
+	}
+
+	// Last resort: what the live connector instance reports (covers sources
+	// that need no profile/device at all, e.g. the virtual `sim` surface).
+	if ctrls := s.connectorControls(src.ID); len(ctrls) > 0 {
+		return profile, ctrls, nil
+	}
+	// Single-profile connectors: the choice is unambiguous.
+	if len(typeInfo.Profiles) == 1 {
+		return typeInfo.Profiles[0].ID, typeInfo.Profiles[0].Controls, nil
+	}
+	if profile == "" {
+		return "", nil, fmt.Errorf("source %q: no board profile set and none matched the device name - pick one in Sources", src.ID)
+	}
+	return profile, nil, fmt.Errorf("source %q: profile %q not found", src.ID, profile)
+}
+
+// matchProfileID mirrors the connector-side device-name auto-detection
+// (case-insensitive substring, first match wins).
+func matchProfileID(profiles []core.ProfileSummary, device string) string {
+	lower := strings.ToLower(device)
+	if lower != "" {
+		for _, p := range profiles {
+			for _, m := range p.Match {
+				if strings.Contains(lower, strings.ToLower(m)) {
+					return p.ID
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// customProfileControls adapts a user-defined profile to the core.Control
+// inventory the UI (and template expansion) work with.
+func customProfileControls(p config.ProfileConfig) []core.Control {
+	out := make([]core.Control, 0, len(p.Controls))
+	for _, c := range p.Controls {
+		ctl := core.Control{ID: c.ID, Label: c.Label, Kind: core.ControlKind(c.Kind), HasLED: c.HasLED}
+		if ctl.Label == "" {
+			ctl.Label = c.ID
+		}
+		if c.Row != nil {
+			ctl.Row = *c.Row
+		}
+		if c.Col != nil {
+			ctl.Col = *c.Col
+		}
+		out = append(out, ctl)
+	}
+	return out
+}
+
+func (s *Server) connectorControls(id string) []core.Control {
+	for _, c := range s.cond.Snapshot() {
+		if c.Kind == "source" && c.ID == id {
+			return c.Controls
+		}
+	}
+	return nil
+}
+
+func findSource(cfg config.Config, id string) (config.SourceConfig, bool) {
+	for _, s := range cfg.Sources {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return config.SourceConfig{}, false
+}
+
+func findTarget(cfg config.Config, id string) (config.TargetConfig, bool) {
+	for _, t := range cfg.Targets {
+		if t.ID == id {
+			return t, true
+		}
+	}
+	return config.TargetConfig{}, false
+}
+
+// ---------------------------------------------------------------------------
+// self-update (optional; enabled when updates.repo is configured)
+// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // self-update (optional; enabled when updates.repo is configured)

@@ -262,3 +262,75 @@ func TestAPCMasterFaderIsSeparate(t *testing.T) {
 		}
 	}
 }
+
+func TestMPD32Mapping(t *testing.T) {
+	p, ok := ProfileByID("akai-mpd32")
+	if !ok {
+		t.Fatal("akai-mpd32 profile missing")
+	}
+
+	// Pads: bank A starts at the classic MPC note 36 (pad 1 = bottom left),
+	// each subsequent bank is 16 notes higher.
+	for note, want := range map[uint8]string{
+		36: "pad-a-0-0", 39: "pad-a-0-3", 40: "pad-a-1-0", 51: "pad-a-3-3",
+		52: "pad-b-0-0", 67: "pad-b-3-3",
+		68: "pad-c-0-0", 84: "pad-d-0-0", 99: "pad-d-3-3",
+	} {
+		if got := p.Notes[note]; got != want {
+			t.Errorf("note %d → %q, want %q", note, got, want)
+		}
+	}
+	if len(p.Notes) != 64 {
+		t.Errorf("want 64 pad notes, got %d", len(p.Notes))
+	}
+
+	// Knobs 22–29, faders 12–19, switches 32–39, transport 115–119.
+	if got := p.CCs[22]; got != "knob-1" {
+		t.Errorf("cc 22 → %q, want knob-1", got)
+	}
+	if got := p.CCs[29]; got != "knob-8" {
+		t.Errorf("cc 29 → %q, want knob-8", got)
+	}
+	if got := p.CCs[12]; got != "fader-1" {
+		t.Errorf("cc 12 → %q, want fader-1", got)
+	}
+	if got := p.CCs[19]; got != "fader-8" {
+		t.Errorf("cc 19 → %q, want fader-8", got)
+	}
+	if got := p.CCs[32]; got != "button-s1" {
+		t.Errorf("cc 32 → %q, want button-s1", got)
+	}
+	if got := p.CCs[39]; got != "button-s8" {
+		t.Errorf("cc 39 → %q, want button-s8", got)
+	}
+	if got := p.CCs[118]; got != "button-play" {
+		t.Errorf("cc 118 → %q, want button-play", got)
+	}
+
+	// Kinds drive the UI lists and the preconfigured mappings.
+	for cc, id := range map[uint8]string{22: "knob-1", 12: "fader-1", 32: "button-s1"} {
+		ctl, ok := p.ControlByID(id)
+		if !ok {
+			t.Fatalf("control %q missing (cc %d)", id, cc)
+		}
+		want := map[string]core.ControlKind{
+			"knob-1": core.ControlEncoder, "fader-1": core.ControlFader, "button-s1": core.ControlButton,
+		}[id]
+		if ctl.Kind != want {
+			t.Errorf("control %q kind %q, want %q", id, ctl.Kind, want)
+		}
+	}
+
+	// No host-addressable LEDs on the MPD32.
+	if len(p.NoteOf) != 0 {
+		t.Errorf("MPD32 has no LED notes, got %v", p.NoteOf)
+	}
+
+	// Port-name auto-detection.
+	if found := ProfileForDevice("2- Akai MPD32 [1]"); found == nil || found.ID != "akai-mpd32" {
+		t.Errorf("device auto-detect → %v", found)
+	}
+	if found := ProfileForDevice("Akai MPD 32"); found == nil || found.ID != "akai-mpd32" {
+		t.Errorf("device auto-detect (spaced) → %v", found)
+	}
+}

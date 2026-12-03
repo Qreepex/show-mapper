@@ -193,9 +193,14 @@ type FieldSpec struct {
 // e.g. MIDI device layouts. Exposed to the UI so binding editors can offer
 // real control dropdowns.
 type ProfileSummary struct {
-	ID       string    `json:"id"`
-	Name     string    `json:"name"`
-	LED      string    `json:"led"` // feedback style name or "none"
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	LED  string `json:"led"` // feedback style name or "none"
+	// Match holds the case-insensitive device/port-name substrings the
+	// connector uses for auto-detection when a source omits its profile.
+	// Exposed so the UI can resolve the same profile a running source would
+	// use (the bindings editor needs the control list in both cases).
+	Match    []string  `json:"match,omitempty"`
 	Controls []Control `json:"controls"`
 }
 

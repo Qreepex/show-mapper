@@ -88,6 +88,100 @@ export type SourceFactory = any;
 export type TargetFactory = any;
 
 //////////
+// source: templates.go
+
+/**
+ * BindingTemplate describes one preconfigured mapping for the UI.
+ */
+export interface BindingTemplate {
+  id: string; // namespaced, e.g. "gma3.surface"
+  source: string; // providing module, e.g. "gma3"
+  label: string;
+  help?: string;
+  /**
+   * SourceTypes scopes the template to source connector types (e.g. ["midi"]);
+   * empty = any source type.
+   */
+  sourceTypes?: string[];
+  /**
+   * SourceProfiles scopes it to specific board profiles; empty = any profile
+   * with matching controls.
+   */
+  sourceProfiles?: string[];
+  /**
+   * TargetTypes scopes it to target connector types (e.g. ["gma3"]).
+   */
+  targetTypes?: string[];
+  /**
+   * Priority orders the templates offered in the UI (higher first, then by
+   * ID) - so the most idiomatic mapping is preselected.
+   */
+  priority?: number /* int */;
+  /**
+   * Fields are user-editable parameters referenced from entry params as
+   * {name} (plus {n} = 1-based control index and {i} = 0-based).
+   */
+  fields: FieldSpec[];
+  entries: BindingTemplateEntry[];
+}
+/**
+ * BindingTemplateEntry generates one binding per selected control.
+ */
+export interface BindingTemplateEntry {
+  /**
+   * Kinds selects controls by kind (empty = any kind).
+   */
+  kinds?: ControlKind[];
+  /**
+   * ControlPrefix further narrows the selection, e.g. "pad-a" or "fader-".
+   */
+  controlPrefix?: string;
+  /**
+   * ExcludeIDs drops specific controls (e.g. "fader-master", which is not
+   * part of the channel fader bank and must not consume an executor slot).
+   */
+  excludeIds?: string[];
+  /**
+   * Limit caps how many controls this entry consumes (0 = all).
+   */
+  limit?: number /* int */;
+  /**
+   * LimitField, if set, reads the limit from that template field instead
+   * (lets the user decide how many pads become executors).
+   */
+  limitField?: string;
+  trigger: string; // pressed | released | hold | value
+  mode: string; // momentary | toggle
+  holdMs?: number /* int */;
+  label?: string; // human note for the UI preview
+  led?: any /* config.LEDConfig */;
+  /**
+   * Preset action (helper-module preset id + params, resolved at dispatch).
+   */
+  preset?: string;
+  params?: { [key: string]: string};
+  /**
+   * Raw action (used when Preset is empty).
+   */
+  actionType?: string; // command | value | fader
+  address?: string;
+  command?: string;
+  valueType?: string;
+  range?: number /* float64 */[];
+}
+/**
+ * TemplateExpandContext is everything expansion needs from the caller.
+ */
+export interface TemplateExpandContext {
+  Source: string; // source instance id (bindings reference it)
+  Target: string; // target instance id
+  TargetType: string; // e.g. "gma3"
+  Profile: string; // resolved profile id (informational)
+  Controls: Control[]; // the source's control inventory, in order
+  Params: { [key: string]: string}; // user-filled template fields
+}
+
+//////////
 // source: types.go
 /*
 Package core defines the domain model shared by all connectors:
@@ -243,6 +337,13 @@ export interface ProfileSummary {
   id: string;
   name: string;
   led: string; // feedback style name or "none"
+  /**
+   * Match holds the case-insensitive device/port-name substrings the
+   * connector uses for auto-detection when a source omits its profile.
+   * Exposed so the UI can resolve the same profile a running source would
+   * use (the bindings editor needs the control list in both cases).
+   */
+  match?: string[];
   controls: Control[];
 }
 /**

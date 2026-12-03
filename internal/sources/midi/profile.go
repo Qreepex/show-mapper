@@ -96,7 +96,7 @@ func Profiles() []core.ProfileSummary {
 		if p.LED != nil {
 			led = p.LED.Name()
 		}
-		out = append(out, core.ProfileSummary{ID: p.ID, Name: p.Name, LED: led, Controls: p.Controls})
+		out = append(out, core.ProfileSummary{ID: p.ID, Name: p.Name, LED: led, Match: p.Match, Controls: p.Controls})
 	}
 	return out
 }
