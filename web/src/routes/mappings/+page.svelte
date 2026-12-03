@@ -17,6 +17,7 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import BulkAssign from "$lib/ui/BulkAssign.svelte";
   import PreconfiguredMappings from "$lib/ui/PreconfiguredMappings.svelte";
+  import WarningBanner from "$lib/ui/WarningBanner.svelte";
   import { controlsFor as resolveControls } from "$lib/controls";
 
   const d = new ConfigDraft();
@@ -121,6 +122,16 @@
     </Button>
     <Button onclick={() => (showBulk = !showBulk)}>{showBulk ? "✕ Close bulk assign" : "＋ Bulk assign…"}</Button>
   </SaveBar>
+
+  <WarningBanner
+    cfg={d.cfg}
+    onfix={() => {
+      if (!d.cfg) return;
+      const srcs = new Set(d.cfg.sources.map((s) => s.id));
+      const tgts = new Set(d.cfg.targets.map((t) => t.id));
+      d.cfg.bindings = (d.cfg.bindings ?? []).filter((b) => srcs.has(b.source) && tgts.has(b.target));
+    }}
+  />
 
   {#if showPresets}
     <PreconfiguredMappings

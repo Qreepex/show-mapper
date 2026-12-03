@@ -15,6 +15,7 @@
   import SelectInput from "$lib/ui/SelectInput.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import Msg from "$lib/ui/Msg.svelte";
+  import WarningBanner from "$lib/ui/WarningBanner.svelte";
 
   const d = new ConfigDraft();
   onMount(() => d.init());
@@ -45,6 +46,14 @@
     obj.options = { ...(obj.options ?? {}), [name]: value };
   }
 
+  // Renaming a target carries its bindings along (see sources page).
+  function renameTarget(from: string, to: string) {
+    if (!d.cfg || from === to) return;
+    for (const b of d.cfg.bindings ?? []) {
+      if (b.target === from) b.target = to;
+    }
+  }
+
   function addTarget() {
     if (!d.cfg || !d.meta) return;
     d.cfg.targets.push({
@@ -68,6 +77,15 @@
 {:else}
   <SaveBar onsave={() => d.save()} msg={d.msg} />
 
+  <WarningBanner
+    cfg={d.cfg}
+    onfix={() => {
+      if (!d.cfg) return;
+      const ids = new Set(d.cfg.targets.map((t) => t.id));
+      d.cfg.bindings = (d.cfg.bindings ?? []).filter((b) => ids.has(b.target));
+    }}
+  />
+
   {#if d.cfg.targets.length === 0}
     <EmptyState>
       <p>No targets yet — targets receive actions (e.g. an OSC console).</p>
@@ -82,7 +100,16 @@
       {/snippet}
       <div class="rowline">
         <Field label="ID">
-          <TextInput mono bind:value={t.id} />
+          <TextInput
+            mono
+            value={t.id}
+            oninput={(e: Event) => {
+              const to = (e.currentTarget as HTMLInputElement).value;
+              const from = t.id;
+              t.id = to;
+              renameTarget(from, to);
+            }}
+          />
         </Field>
         <Field label="Type">
           <SelectInput

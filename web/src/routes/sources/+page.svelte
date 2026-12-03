@@ -13,6 +13,7 @@
   import NumberInput from "$lib/ui/NumberInput.svelte";
   import SelectInput from "$lib/ui/SelectInput.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
+  import WarningBanner from "$lib/ui/WarningBanner.svelte";
 
   const d = new ConfigDraft();
   onMount(() => d.init());
@@ -35,6 +36,16 @@
       type: t?.type ?? "midi",
       options: {},
     });
+  }
+
+  // Renaming an instance must carry its bindings along: otherwise every
+  // mapping silently points at the old id (and the user sees a wall of
+  // "unknown source" errors when saving).
+  function renameSource(from: string, to: string) {
+    if (!d.cfg || from === to) return;
+    for (const b of d.cfg.bindings ?? []) {
+      if (b.source === from) b.source = to;
+    }
   }
 
   // All profiles for a source type: built-ins + user's custom boards.
@@ -64,6 +75,15 @@
 {:else}
   <SaveBar onsave={() => d.save()} msg={d.msg} />
 
+  <WarningBanner
+    cfg={d.cfg}
+    onfix={() => {
+      if (!d.cfg) return;
+      const ids = new Set(d.cfg.sources.map((s) => s.id));
+      d.cfg.bindings = (d.cfg.bindings ?? []).filter((b) => ids.has(b.source));
+    }}
+  />
+
   {#if d.cfg.sources.length === 0}
     <EmptyState>
       <p>No sources yet. Sources are event producers: MIDI boards, virtual surfaces, …</p>
@@ -82,7 +102,16 @@
       {/snippet}
       <div class="rowline">
         <Field label="ID">
-          <TextInput mono bind:value={s.id} />
+          <TextInput
+            mono
+            value={s.id}
+            oninput={(e: Event) => {
+              const to = (e.currentTarget as HTMLInputElement).value;
+              const from = s.id;
+              s.id = to;
+              renameSource(from, to);
+            }}
+          />
         </Field>
         <Field label="Type">
           <SelectInput
