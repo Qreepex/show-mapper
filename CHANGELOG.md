@@ -1,0 +1,103 @@
+# Changelog
+
+All notable changes to show-mapper. Format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project uses
+[semantic versioning](https://semver.org/) (`vMAJOR.MINOR.PATCH`, pre-1.0:
+minor = features, patch = fixes).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-03
+
+Board coverage for a second controller family, one-click mappings for a whole
+surface, and two fixes that made mappings misbehave in a live show.
+
+### Added
+
+- **Akai MPD32 board profile** (`akai-mpd32`): pads in 4 banks
+  (`pad-a-0-0` … `pad-d-3-3`), knobs K1–K8 (`knob-1..8`), faders F1–F8
+  (`fader-1..8`), switches S1–S8 (`button-s1..s8`) and the transport keys.
+  Numbers follow Akai's factory-preset documentation; marked
+  `TODO(hardware)` until verified with `make midi-list` /
+  `show-mapper midi monitor`.
+- **Preconfigured mappings** (binding templates) on the Mappings page: pick a
+  board, a target and a mapping, fill in page/first executor/step, preview and
+  apply. `gma3.pads-buttons-to-keys` maps **every pad and every button** of the
+  board onto consecutive executor keys in one click (APC mini: 81 bindings,
+  MPD32: 77, MPK mini: 41). Also `pads-to-keys`, `buttons-to-keys`,
+  `faders-to-executors`, `encoders-to-faders`. Templates come from helper
+  modules (`core.RegisterBindingTemplate`) and expand server-side
+  (`POST /api/templates/expand`) into ordinary, editable bindings.
+- **Config warnings** (`GET /api/config/warnings`, also returned by
+  `PUT /api/config`): non-fatal config problems, e.g. bindings pointing at a
+  renamed/deleted source. Shown live on the Sources, Targets and Mappings
+  pages with a one-click "remove orphaned bindings" action.
+- `/api/meta` now exposes `templates` and the profiles' `match` patterns.
+
+### Changed
+
+- Pads and buttons in the preconfigured mappings use the existing
+  **"grandMA3: executor key (press/release)"** action (value `1` on press, `0`
+  on release), so the key function configured on the console decides the
+  behaviour: Go+ advances, Toggle latches, Flash flashes while held, Temp
+  temps. Nothing has to be duplicated in show-mapper.
+- Renaming a source or target id now carries its bindings along, so mappings
+  no longer silently point at the old id.
+- `count` on a mapping defaults to `0` = all matching controls (whole surface
+  instead of one bank). The master fader is excluded from the fader bank.
+
+### Fixed
+
+- **One-shot commands fired twice per press.** A momentary binding repeated its
+  *press* payload on the release edge when no release payload was configured,
+  so a pad mapped to `Go+ Page 1.201` advanced the executor twice. Release now
+  only sends an explicitly configured release payload (`Key 0`, `Flash Off`);
+  `trigger: released` bindings keep their press-payload fallback.
+- **Renaming or deleting an instance made the config unsavable.** Dangling
+  source/target references were fatal validation errors (one per binding, so a
+  16-binding mapping produced 16 errors and blocked every save). They are now
+  warnings; `Validate()` only rejects what cannot be interpreted.
+- **MPK mini MK3 pads and knobs had the wrong control kinds** (pads were
+  `button`, knobs were `fader`), so no pad mapping matched the MPK and the knob
+  bank was indistinguishable from a fader bank. Pads are now `pad`, K1–K8 are
+  `encoder`.
+
+### Documentation
+
+- MPD32 profile reference, per-board mapping coverage table, the control-id
+  conventions the templates rely on, corrected MPK section, released-trigger
+  semantics, and the new HTTP endpoints.
+
+## [0.0.8]
+
+- `feat: add bulk mapping creation`
+
+## [0.0.7]
+
+- `fix(midi): MPK mini MK3 profile corrected to hardware-measured map`
+
+## [0.0.6]
+
+- `fix(core): momentary press bindings deliver release side; crash hardening`
+
+## [0.0.5]
+
+- `fix(gma3): drop duplicate gma3.temp registration (runtime init panic)`
+
+## [0.0.4]
+
+- `fix(gma3): correct MA3 OSC command syntax for all keyword presets`
+
+## [0.0.3]
+
+- `fix(ci): statically link C/C++ runtime into windows release binary`
+
+## [0.0.2]
+
+- `fix(ci): darwin-amd64 runner label macos-13 -> macos-15-intel`
+
+## [0.0.1]
+
+- Initial tagged release: MIDI sources (APC mini, APC mini mk2), OSC/
+  grandMA3 target with action presets, embedded web UI, config import/export,
+  self-update checker.

@@ -35,6 +35,9 @@ MinGW DLLs (`libstdc++-6.dll not found` error).
 ## Versioning & releases
 
 - **Semver** via git tags `vX.Y.Z` (pre-1.0: minor = features, patch = fixes).
+- **Keep [../CHANGELOG.md](../CHANGELOG.md) current**: add the release section
+  (Added / Changed / Fixed / Documentation) in the release commit before
+  tagging, so the tag, the changelog and the GitHub release notes agree.
 - Tag on `main` → push → `.github/workflows/release.yml` runs the matrix
   (linux/amd64, linux/arm64, windows/amd64, darwin/amd64, darwin/arm64):
   per OS: install toolchain → build web (`npm ci && npm run build`) →

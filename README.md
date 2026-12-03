@@ -102,6 +102,7 @@ Handy: `show-mapper midi list`, `show-mapper midi monitor <device>`.
 - Module docs live inside modules: [`internal/targets/osc`](internal/targets/osc/README.md) (generic OSC) · [`internal/helpers/gma3`](internal/helpers/gma3/README.md) (grandMA3 setup + presets)
 - [docs/protocols.md](docs/protocols.md) - REST + WebSocket reference
 - [docs/releasing.md](docs/releasing.md) - versioning, CI releases, CGO per OS
+- [CHANGELOG.md](CHANGELOG.md) - what changed in each release
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) (agent/AI-assistant guide)
 
 ## Repo layout (short)
