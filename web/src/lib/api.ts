@@ -1,5 +1,5 @@
 // Thin REST client for the show-mapper API (see docs/protocols.md).
-import type { ActionConfig, Config, ConnectorState, Meta, NICInfo, UpdateStatus } from "./types";
+import type { ActionConfig, Binding, Config, ConnectorState, Meta, NICInfo, UpdateStatus } from "./types";
 
 export class ApiError extends Error {
   errors: string[];
@@ -43,6 +43,17 @@ export const api = {
       throw new ApiError(Array.isArray(body.errors) ? body.errors : [res.statusText]);
     }
   },
+  /**
+   * Expand a preconfigured mapping (binding template) into concrete bindings.
+   * The backend resolves the source's board profile itself, so the UI never
+   * has to mirror the profile auto-detection.
+   */
+  expandTemplate: (body: { template: string; source: string; target: string; params: Record<string, string> }) =>
+    req<{ profile: string; bindings: Binding[] }>("/api/templates/expand", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   /** Non-fatal config problems (dangling source/target references, ...). */
   configWarnings: () => req<{ warnings: string[] }>("/api/config/warnings"),
   /** Resolve a helper-module action preset (e.g. gma3.go) into an ActionConfig. */

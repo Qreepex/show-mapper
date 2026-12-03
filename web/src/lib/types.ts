@@ -14,6 +14,7 @@ import type { ProfileConfig } from "./generated/config";
 import type {
   ActionPreset,
   ActionReport,
+  BindingTemplate,
   ControlKind,
   Event as CoreEvent,
   SnapshotConn,
@@ -46,5 +47,6 @@ export interface Meta {
   controlKinds: ControlKind[];
   ledStyles: string[];
   presets: ActionPreset[];
+  templates: BindingTemplate[];
   customProfiles: Record<string, ProfileConfig[]>;
 }

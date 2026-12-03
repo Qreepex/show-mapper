@@ -16,24 +16,18 @@
   import SelectInput from "$lib/ui/SelectInput.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import BulkAssign from "$lib/ui/BulkAssign.svelte";
+  import PreconfiguredMappings from "$lib/ui/PreconfiguredMappings.svelte";
+  import { controlsFor as resolveControls } from "$lib/controls";
 
   const d = new ConfigDraft();
   onMount(() => d.init());
 
   let showBulk = $state(false);
+  let showPresets = $state(false);
 
   function controlsFor(sourceId: string): { id: string; label: string; kind: string }[] {
-    if (!d.cfg || !d.meta) return [];
-    const src = d.cfg.sources.find((s) => s.id === sourceId);
-    if (!src) return [];
-    const builtin = d.meta.sourceTypes
-      .find((t) => t.type === src.type)
-      ?.profiles?.find((p) => p.id === src.profile);
-    if (builtin) return builtin.controls.map((c) => ({ id: c.id, label: c.label, kind: c.kind }));
-    const customs = (d.cfg.profiles ?? [])
-      .filter((p) => p.type === src.type && p.id === src.profile)
-      .flatMap((p) => p.controls);
-    return customs.map((c) => ({ id: c.id, label: c.label, kind: c.kind }));
+    if (!d.cfg) return [];
+    return resolveControls(d.cfg, d.meta, sourceId);
   }
 
   // ---- target-typed actions -------------------------------------------------
@@ -122,8 +116,30 @@
 {:else}
   <SaveBar onsave={() => d.save()} msg={d.msg}>
     <Button onclick={addBinding}>+ Add binding</Button>
+    <Button variant="primary" onclick={() => (showPresets = !showPresets)}>
+      {showPresets ? "✕ Close preconfigured" : "⚡ Preconfigured mapping…"}
+    </Button>
     <Button onclick={() => (showBulk = !showBulk)}>{showBulk ? "✕ Close bulk assign" : "＋ Bulk assign…"}</Button>
   </SaveBar>
+
+  {#if showPresets}
+    <PreconfiguredMappings
+      cfg={d.cfg}
+      meta={d.meta}
+      existing={d.cfg.bindings}
+      onadd={(bs: Binding[]) => {
+        d.cfg && d.cfg.bindings.push(...bs);
+      }}
+      onreplace={(bs: Binding[], keys: Set<string>) => {
+        if (!d.cfg) return;
+        // Drop the bindings this template would re-create, then append the
+        // fresh ones, the rest of the mapping list stays untouched.
+        d.cfg.bindings = d.cfg.bindings.filter((b) => !keys.has(`${b.source}/${b.control}/${b.trigger}`));
+        d.cfg.bindings.push(...bs);
+      }}
+      onclose={() => (showPresets = false)}
+    />
+  {/if}
 
   {#if showBulk}
     <BulkAssign
