@@ -48,9 +48,9 @@ from Windows.
 > USB MIDI controllers) are *USB-MIDI class-compliant*: Windows (WinMM),
 > macOS (CoreMIDI) and Linux (ALSA) expose them with in-box drivers.
 > show-mapper talks to the OS MIDI stack via RtMidi. Each board model needs a
-> **profile** (control map) in the software, not a driver - built-ins for
-> APC mini/mk2 ship now; others are described per config or UI
-> (docs/midi-devices.md).
+> **profile** (control map) in the software, not a driver - built-ins ship for
+> APC mini/mk2, Akai MPD32 and MPK mini MK3; others are described per config
+> or UI (docs/midi-devices.md).
 
 ## Quick start (developer)
 
@@ -85,8 +85,9 @@ Handy: `show-mapper midi list`, `show-mapper midi monitor <device>`.
 
 | Area | Status |
 | --- | --- |
-| Sources | **MIDI** (APC mini mk2 verified, MPK mini MK3 + APC mini best-effort (TODO hardware-verification), custom boards via config/UI) · **`sim` virtual surface (in-browser board — no hardware/CGO needed)** · Stream Deck (USB HID) planned next - see TODO.md |
+| Sources | **MIDI** (APC mini mk2 verified; Akai MPD32, MPK mini MK3 + APC mini best-effort (TODO hardware-verification); custom boards via config/UI) · **`sim` virtual surface (in-browser board, no hardware/CGO needed)** · Stream Deck (USB HID) planned next - see TODO.md |
 | Triggers/Modes | pressed · released · hold (ms) · value · momentary · toggle (pad-LED feedback) |
+| Mappings | single bindings · **preconfigured mappings** (board → target templates; "all pads + buttons → executor keys" maps a whole surface in one click, behaviour follows the executor's MA3 key function) · bulk assign (ranges, counting params) |
 | Targets | generic `osc` module (per-instance NIC bind via `localAddress`) · **`gma3` target type** (grandMA3 over OSC, shipped by its module) with stored preset actions (Go/GoBack/Pause/Flash/Temp/On/Off/Key/Fader/free cmd) — the editor adapts per target type |
 | Realtime UI | WebSocket ticker + connector status; config hot-reload on UI save *and* disk edits |
 | Config | single portable YAML (auto-detected next to the binary) · full **and per-section** UI import/export (bindings·sources·targets·boards) · hand-editable |

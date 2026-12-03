@@ -20,7 +20,8 @@ http:
 #   autoCheck: false            # check on startup
 
 # --- Custom boards (user-defined device profiles) -----------------------------
-# Built-ins ship with the binary (MIDI: apc-mini-mk2, apc-mini); describe any
+# Built-ins ship with the binary (MIDI: apc-mini-mk2, apc-mini, akai-mpd32,
+# mpk-mini-mk3); describe any
 # other board here or in the UI (Boards tab). Find note/CC numbers on the
 # Dashboard ticker or via `show-mapper midi monitor <device>`.
 # Details: docs/midi-devices.md#custom-boards
@@ -43,6 +44,8 @@ sources:
   - id: wing                          # instance id, [a-z0-9-]
     type: midi
     profile: apc-mini-mk2             # built-in or custom profile id
+                                      # (e.g. akai-mpd32 for an Akai MPD32);
+                                      # omit to auto-detect from `device`.
     options:
       device: APC mini mk2            # case-insensitive substring of the OS port
                                       # name. `show-mapper midi list` shows names.
@@ -62,6 +65,9 @@ targets:
   # Raw/generic OSC to anything else: use type: osc with the same options.
 
 # --- Bindings (control -> action) ------------------------------------------------
+# The Mappings page also offers PRECONFIGURED MAPPINGS: pick source + target +
+# a template (e.g. "pads → executor keys") and get a whole block of bindings
+# with counting executor numbers, then save. Those land here as normal entries.
 # For gma3-type targets the friendly way is action type "preset": pick a module
 # preset + fill params — resolved at dispatch by internal/helpers/gma3.
 bindings:

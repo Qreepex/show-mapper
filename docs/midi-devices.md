@@ -23,15 +23,46 @@ profiles ship for confirmed boards; anything else can be described as a
 
 Measured with `show-mapper midi monitor` on a real unit (factory program):
 
-- **Touch pads**: CC **32–39**, press 127 / release 0 — threshold-decoded to
-  pressed/released → `pad-a-1..8`.
-- **Knobs K1–K8**: CC **16–23** (absolute) → `knob-1..8`.
+- **Touch pads**: notes **16–23** (bank A) and **32–39** (bank B), press 127 /
+  release 0 → `pad-a-1..8` / `pad-b-1..8` (kind `pad`, no grid position).
+- **Knobs K1–K8**: CC **16–23** (absolute) → `knob-1..8` (kind `encoder`).
 - **Joystick**: X = CC **80** → `joystick-x`, Y = CC **81** → `joystick-y`.
-- **Keyboard** (25 keys): notes starting at **48**, intentionally unmapped —
-  they arrive as raw `note:NN` to bind ad-hoc.
-- **Sustain pedal**: CC **64** → raw `cc:64`, bind with `trigger: value`.
+- **Keyboard** (25 keys): notes **48–72** (C3–C5) → `key-c3`, `key-cs3`, …
+  `key-c5` (kind `button`, no LED). Handy as a trigger surface when the MPK is
+  used for show control rather than playing; map them with the
+  "buttons -> executor keys" preconfigured mapping.
+- **Sustain pedal**: CC **64** → raw `cc:64` (not modelled), bind with
+  `trigger: value`.
 - Bank/Arp/Octave keys are internal functions (no MIDI output).
 - Pad LEDs are not host-addressable → no LED feedback.
+
+### `akai-mpd32` - Akai MPD32 (factory default / LiveLite preset, **verify before showtime**)
+
+Numbers follow Akai's *MPD32 Factory Preset Documentation* plus the Ableton
+remote-script constants that ship with the unit (knobs 22–29, faders 12–19,
+switches 32–39, transport 115–119). Marked `TODO(hardware)` in code - please
+confirm with `show-mapper midi monitor` and report corrections.
+
+- **Pads** (4×4, 4 banks): notes **36–51** = bank A, **52–67** = B,
+  **68–83** = C, **84–99** = D. Pad 1 is **bottom-left**, row-major upward;
+  IDs are `pad-<bank>-<row>-<col>` (e.g. `pad-a-0-0`, `pad-d-3-3`).
+- **Knobs K1–K8**: CC **22–29** (absolute) → `knob-1..8` (kind `encoder`).
+- **Faders F1–F8**: CC **12–19** → `fader-1..8`.
+- **Switches S1–S8** (below the faders, CC 127/0): CC **32–39** → `button-s1..s8`,
+  decoded as press/release edges.
+- **Transport**: CC **115** (`<<`), **116** (`>>`), **117** Stop, **118** Play,
+  **119** Rec → `button-rewind/-forward/-stop/-play/-record`. Only emitted when
+  the preset's transport mode is **CTRL** (factory default is MMC/MIDI, which
+  sends no CCs - switch it in Edit Mode → transport button → Format `CTRL`).
+- **[CONTROL BANK] A/B/C** is hardware-only: switches/knobs/faders in banks B
+  and C reuse the same physical CCs with *different* numbers, so they surface
+  as raw `cc:NN` on the Dashboard ticker - bind those directly, or describe a
+  second custom profile for the bank you perform on.
+- Pad/switch **LEDs are not host-addressable** (unlike the APC family): toggle
+  bindings keep their state but cannot light anything.
+- Pad and switch **play modes**: set the preset's pads to `MTY` (momentary),
+  otherwise a toggle-mode pad sends Note On/Off alternately and double-toggles
+  the binding.
 
 ### `apc-mini-mk2` — verified against the official Akai protocol doc
 
@@ -97,12 +128,77 @@ the mk1 scheme), `apc2-rgb` (mk2 native behavior), `none`.
    profile (Settings → Custom boards) for permanent labels/LEDs.
 4. CLI equivalent: `show-mapper midi list` + `show-mapper midi monitor <substr>`.
 
+## Preconfigured mappings (binding templates)
+
+Besides individual bindings and **Bulk assign**, the Mappings page offers
+**⚡ Preconfigured mapping…**: pick a source (board), a target and a ready-made
+mapping, then preview and apply. The result is ordinary bindings you can edit
+and save like any other; nothing magic is stored.
+
+Templates come from helper modules (`core.RegisterBindingTemplate`), exactly
+like action presets, so core stays vendor-neutral. Shipped by
+`internal/helpers/gma3`:
+
+| template | maps |
+| --- | --- |
+| `gma3.pads-buttons-to-keys` | **every pad and button** of the board to consecutive executor keys |
+| `gma3.pads-to-keys` / `gma3.buttons-to-keys` | the same, restricted to one control kind |
+| `gma3.faders-to-executors` | fader bank to consecutive executor faders |
+| `gma3.encoders-to-faders` | knob/encoder bank to executor faders |
+
+Pads and buttons use the **executor key press/release** action (the same
+"grandMA3: executor key (press/release)" action you can pick per binding):
+value `1` on press, `0` on release. That mirrors a physical key on the desk, so
+**the key function configured on the executor decides the behaviour** - Go+
+advances, Toggle latches, Flash flashes while held, Temp temps, On/Off
+switches. Nothing needs to be duplicated in show-mapper, and that is why the
+default is momentary: a local latch would swallow the release (breaking
+Flash/Temp) and double-toggle a Toggle executor.
+
+`count` defaults to `0` = **all** matching controls, so "map my whole surface"
+is one click (all pad banks, all buttons). Executor numbers count up per
+control (`step`): pad 1 → 201, pad 2 → 202…
+
+Control selection is by **kind + ID prefix**, so a template works for every
+profile that follows the naming conventions (`pad-*`, `fader-N`, `knob-N`,
+`button-*`) - built-in boards, custom boards and the virtual `sim` surface
+alike. A source without a board profile has no controls to map; pick one on
+the Sources tab (or rely on `match` auto-detection).
+
+The Mappings UI only lists templates whose controls actually exist on the
+selected board (a board without encoders is not offered the knob mapping).
+What that means for the built-in profiles:
+
+| board profile | pads | faders | knobs | buttons |
+| --- | --- | --- | --- | --- |
+| `apc-mini-mk2` | 64 (8×8) | 8 (`fader-master` excluded from the bank) | - | 17 (8 track, 8 scene, shift) |
+| `apc-mini` | 64 (8×8) | 8 (`fader-master` excluded) | - | 17 (8 bottom, 8 scene, shift) |
+| `akai-mpd32` | 64 (4 banks × 16) | 8 | 8 | 13 (S1–S8 + 5 transport) |
+| `mpk-mini-mk3` | 16 (bank A/B) | - | 8 | 25 (keyboard C3–C5) |
+| `sim` (virtual) | 64 | 8 (`fader-master` is a separate 9th fader) | - | 8 |
+
+Notes on the conventions the templates rely on:
+
+- A board's **pads** must be kind `pad`, even when they are addressed by note
+  and have no grid position (the MPK's 8+8 touch pads) - otherwise the pad
+  mappings and the bindings UI treat them as plain buttons.
+- **Knobs/encoders** should be kind `encoder`, so "knobs -> executor faders" and
+  "faders -> executor faders" do not fight over the same controls (the MPK's
+  K1–K8 are encoders, not faders).
+- Controls that are *not* part of a bank can be excluded per template
+  (`excludeIds`), which is how `fader-master` stays out of the 8-channel fader
+  mapping. Custom boards using `fader-master` get the same behaviour.
+
 ## Layout conventions
 
 Control ids are stable, kebab-case, and hardware-oriented. Pads are
 zero-based `pad-<row>-<col>` with **row 0 at the bottom** (following Akai's
 note numbering - if your board numbers from the top, encode that in its
-profile). Everything UI-facing displays `label` instead.
+profile). Multi-bank surfaces prefix the bank: `pad-<bank>-<row>-<col>
+(MPD32: `pad-a-0-0` … `pad-d-3-3`). Continuous controls are `fader-N` (kind
+`fader`) or `knob-N` (kind `encoder`), buttons `button-<name>`; those
+prefixes are what the preconfigured mappings match on, so keep them when
+describing your own board. Everything UI-facing displays `label` instead.
 
 ## Hot-plug & port numbering
 

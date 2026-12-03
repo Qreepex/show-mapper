@@ -9,14 +9,16 @@ contract; change code + types (`web/src/lib/types.ts`) + this doc together.
 | Method | Path | Body → Response | Purpose |
 | --- | --- | --- | --- |
 | GET | `/api/health` | → `{ok, version, clients}` | liveness + ws client count |
-| GET | `/api/meta` | → `{version, commit, sourceTypes[], targetTypes[], triggers, modes, actionTypes, controlKinds, ledStyles, presets[], customProfiles}` | everything the UI needs to render schema-agnostically (`presets` = helper-module action presets) |
+| GET | `/api/meta` | → `{version, commit, sourceTypes[], targetTypes[], triggers, modes, actionTypes, controlKinds, ledStyles, presets[], templates[], customProfiles}` | everything the UI needs to render schema-agnostically (`presets` = helper-module action presets, `templates` = preconfigured mappings, `sourceTypes[].profiles[].match` = auto-detection patterns) |
 | GET | `/api/config` | → `Config` | current config |
-| PUT | `/api/config` | `Config` → `{ok:true}` or `400 {ok:false, errors:[...]}` | validate → persist (atomic) → hot-reload connectors → broadcast `config.updated`. Unknown JSON fields are rejected. |
+| PUT | `/api/config` | `Config` → `{ok:true, warnings?:[]}` or `400 {ok:false, errors:[...]}` | validate → persist (atomic) → hot-reload connectors → broadcast `config.updated`. Unknown JSON fields are rejected. `warnings` lists non-fatal problems (dangling source/target references); they never block the save. |
+| GET | `/api/config/warnings` | → `{warnings: string[]}` | non-fatal config problems of the *current* config, one line per missing id with the number of affected bindings |
 | GET | `/api/config/export` | → YAML download (`Content-Disposition: attachment`) | full config as portable YAML (2-space style, hand-editable) |
 | POST | `/api/config/import` | YAML body → `{ok:true}` | replace the whole config from an uploaded YAML file (validate → persist → reload) |
 | GET | `/api/config/export/sections/{section}` | → YAML download `show-mapper-<section>.yaml` | export one section (`bindings`\|`sources`\|`targets`\|`profiles`) as `kind:`-tagged YAML |
 | POST | `/api/config/import/section?mode=upsert\|replace` | section YAML → `{ok, merged, count, mode}` | merge one section file: **upsert** by id/key (default) keeps unrelated entries; **replace** swaps the whole section. Validates → persists → hot-reloads |
 | POST | `/api/presets/resolve` | `{id, params{}}` → `ActionConfig` | build a concrete action from a helper-module preset (e.g. `gma3.go`, `{"page":"1","executor":"201"}`) |
+| POST | `/api/templates/expand` | `{template, source, target, params{}}` → `{profile, bindings: Binding[]}` | expand a **preconfigured mapping** (binding template, e.g. `gma3.pads-to-keys`) into concrete bindings for that source/target pair; the server resolves the source's board profile (explicit or auto-detected from the device name) itself. Nothing is stored: the UI merges the result into its draft and saves normally. |
 | GET | `/api/system/interfaces` | → `{interfaces: NICInfo[]}` (name, mac, mtu, up, multicast, loopback, ipv4[]) | lists NICs for per-instance local bind options (e.g. OSC `localAddress`) |
 | GET | `/api/update/status` | → `UpdateStatus` | last known update state (no network unless repo changed) |
 | POST | `/api/update/check` | → `UpdateStatus` | query GitHub releases now; broadcasts `update.available` when newer |

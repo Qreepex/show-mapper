@@ -94,11 +94,12 @@ so board state can mirror console state.
 | Sink | `core.Sink` | broadcast abstraction → `server.Hub` → WebSocket |
 | Inspector | optional per-source-type func | enumerates hardware for the UI (`GET /api/sources/<type>/inspect`) |
 
-**Trigger semantics:** `pressed` fires on button-down — and with
-`mode: momentary` also delivers the configured release side on button-up
-(release command/value or a preset's release payload). `released` is a
-standalone release trigger (falls back to the press payload when no
-release-specific value is set). `hold` fires after `holdMs` of continuous
+**Trigger semantics:** `pressed` fires on button-down and, with
+`mode: momentary`, delivers the *configured* release side on button-up
+(`releaseCommand` / `releaseValue`, e.g. `Key 0` or `Flash Off`). A press-only
+payload is **not** repeated on release - otherwise a one-shot (`Go+`, `Pause`)
+would execute twice per press. `released` is a standalone release trigger and
+does fall back to the press payload when no release-specific value is set. `hold` fires after `holdMs` of continuous
 press (cancelled by early release); `value` fires on analog movement.
 
 **Modes:** `momentary` (default: press → OnPress, release → OnRelease-if-set),
@@ -144,6 +145,18 @@ Sections (full annotated version: [../show-mapper.example.yaml](../show-mapper.e
 Validation rules are centralized in `internal/config` (`Validate`) and the
 lists exposed via `/api/meta` keep the UI schema-agnostic.
 
+**Two severity levels.** `Validate()` rejects only what cannot be interpreted
+at all (bad ids, missing action payloads, empty source/target ids). A binding
+that points at a *missing* source or target id is **not** an error: it is
+reported by `Config.Warnings()` (`GET /api/config/warnings`, also returned by
+`PUT /api/config`) and skipped at dispatch. Rationale: the UI renames and
+deletes instances in place, so an intermediate state with dangling references
+is normal - a config must always stay savable, otherwise the editor deadlocks
+and the user is stuck with a wall of "unknown source" errors. The same
+principle already applied to unknown connector types (per-instance error, not
+a fatal config error). The UI additionally rewrites binding references when an
+id is renamed, so the warnings should stay rare.
+
 **Config lifecycle:** one portable YAML - copy it machine→machine as-is.
 Every apply path validates → persists atomically → hot-reloads connectors:
 (a) UI save (`PUT /api/config`), (b) full YAML import/export via UI
@@ -187,6 +200,24 @@ actions. The UI adapts: bindings against such targets render the preset's
 fields instead of raw action forms ("generic / raw" stays available).
 Project rule: all module-specific code *and documentation* live inside the
 module dir (example: `internal/helpers/gma3/README.md`).
+
+A helper module may also register **binding templates**
+(`core.RegisterBindingTemplate`) - "preconfigured mappings" that expand a
+board + target pair into a whole block of bindings (e.g. *all pads + buttons →
+executor keys*, *faders → executor faders*). Entry selection is by control
+kind/prefix/count with per-entry `excludeIds`, so one template covers every
+board profile that follows the naming conventions. A template is pure
+authoring sugar: `POST /api/templates/expand` returns plain `config.Binding`
+values, the user saves them like hand-written bindings, and dispatch never
+knows templates exist. That is why adding a board profile (e.g. `akai-mpd32`)
+immediately works with the APC/MPK/sim surface too.
+
+```
+internal/helpers/gma3/templates.go   ← registers gma3.pads-to-keys etc.
+POST /api/templates/expand {template, source, target, params}
+  → {profile, bindings[]}            ← server resolves the board profile
+web/src/lib/ui/PreconfiguredMappings.svelte  ← Mappings page panel
+```
 
 ### 5.2 Adding a source - checklist (worked example: **Stream Deck**, the planned next step)
 
@@ -313,7 +344,7 @@ items, deliberately flagged rather than done half-heartedly.
 | Go packages | lowercase singular; connectors `sources/<type>`, `targets/<type>` | `internal/sources/midi` |
 | Connector types | lowercase keyword | `midi`, `osc`, `streamdeck`, `artnet`, `sacn`, `timecode-*` |
 | Instance ids (sources/targets/profiles/bindings) | `[a-z0-9][a-z0-9-]*` | `wing-left`, `ma3`, `apc-mini-mk2` |
-| Control ids | profile-defined kebab-case; pads are zero-based `pad-<row>-<col>` (row 0 = bottom, Akai note numbering) | `pad-0-3`, `fader-1`, `button-scene-2`, `fader-master`; raw discoveries `note:36`, `cc:10` |
+| Control ids | profile-defined kebab-case; pads are zero-based `pad-<row>-<col>` (row 0 = bottom, Akai note numbering), multi-bank boards `pad-<bank>-<row>-<col>` | `pad-0-3`, `pad-a-0-0` (MPD32), `fader-1`, `button-scene-2`, `fader-master`; raw discoveries `note:36`, `cc:10` |
 | Triggers / modes / actions | fixed enums | `pressed | released | hold | value`,`momentary | toggle`,`command | value | fader` |
 | WS message types | `<domain>.<action>` | `state.snapshot`, `source.event`, `target.action`, `connector.status`, `config.updated`; client→server reserved `client.*` |
 | REST | `/api/<noun>` (+ verb for inspect) | `GET/PUT /api/config`, `GET /api/sources/midi/inspect` |
@@ -329,10 +360,11 @@ items, deliberately flagged rather than done half-heartedly.
 ```
 ├─ cmd/show-mapper/          main + subcommands + embedded example template
 ├─ internal/
-│  ├─ core/                 types, interfaces, registries, conductor, binding resolution
+│  ├─ core/                 types, interfaces, registries, conductor, binding resolution, presets + binding templates
 │  ├─ config/               config schema, validation, load/save
 │  ├─ sources/midi/         HW abstraction (cgo/nocgo), source impl, profiles (builtin+custom)
 │  ├─ targets/osc/          OSC/UDP target
+│  ├─ helpers/gma3/         grandMA3 helper module: action presets, templates, gma3 target type
 │  ├─ server/               REST, WS hub, SPA embedding (+ dist/ placeholders)
 │  └─ version/              ldflags-stamped build info
 ├─ web/                     Svelte 5 SPA (adapter-static → internal/server/dist)
