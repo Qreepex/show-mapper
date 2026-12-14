@@ -65,7 +65,6 @@ func init() {
 // Source is a connector instance bound to one evdev device.
 type Source struct {
 	id      string
-	hw      HW
 	name    string
 	path    string
 	axisFmt string // auto | centred | absolute

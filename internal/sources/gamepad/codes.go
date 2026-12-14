@@ -23,12 +23,9 @@ const (
 	absHat0X    = 0x10
 	absHat0Y    = 0x11
 
-	absMisc = 0x40 // first driver-specific axis
-
 	// Button codes.
 	btnMisc     = 0x100
 	btnJoystick = 0x120
-	btnGamepad  = 0x130
 	btnSouth    = 0x130
 	btnEast     = 0x131
 	btnC        = 0x132
