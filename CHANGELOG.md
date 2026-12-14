@@ -5,7 +5,11 @@ All notable changes to show-mapper. Format follows
 [semantic versioning](https://semver.org/) (`vMAJOR.MINOR.PATCH`, pre-1.0:
 minor = features, patch = fixes).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-14
+
+Game controllers on all three platforms, and three generic mapping features
+(virtual pages, axis-as-button thresholds, held-control combinations) that
+every source benefits from.
 
 ### Added
 

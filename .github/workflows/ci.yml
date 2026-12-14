@@ -81,6 +81,31 @@ jobs:
       - run: CGO_ENABLED=1 go build ./...
       - run: CGO_ENABLED=1 go vet ./...
 
+  cgo-macos:
+    name: macos build with CGO (IOKit backend compiles)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.24.x"
+          cache: true
+      - name: Build the whole app with the real macOS backends
+        env:
+          CGO_ENABLED: "1"
+        run: go build ./...
+      - name: The IOKit gamepad backend is the cgo file
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          set -euo pipefail
+          files=$(go list -f '{{range .CgoFiles}}{{.}} {{end}}' ./internal/sources/gamepad)
+          echo "cgo files: $files"
+          echo "$files" | grep -q driver_darwin.go
+      - env:
+          CGO_ENABLED: "1"
+        run: go vet ./...
+
   lint:
     name: golangci-lint
     runs-on: ubuntu-latest

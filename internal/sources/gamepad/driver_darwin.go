@@ -31,6 +31,7 @@ package gamepad
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <time.h>
 
 #define GP_MAX_DEV 32
 #define GP_RING   4096
