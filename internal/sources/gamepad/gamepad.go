@@ -69,7 +69,6 @@ func init() {
 // Source is a connector instance bound to one controller.
 type Source struct {
 	id      string
-	hw      HW
 	name    string
 	path    string
 	axisFmt string // auto | centred | absolute
