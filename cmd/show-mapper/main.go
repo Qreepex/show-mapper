@@ -30,6 +30,7 @@ import (
 
 	// Connectors register themselves via init(). Add future ones here
 	// (internal/sources/streamdeck, internal/targets/artnet, ...).
+	"github.com/Qreepex/show-mapper/internal/sources/gamepad"
 	"github.com/Qreepex/show-mapper/internal/sources/midi"
 	_ "github.com/Qreepex/show-mapper/internal/sources/sim"
 	_ "github.com/Qreepex/show-mapper/internal/targets/osc"
@@ -52,6 +53,8 @@ func run(args []string) int {
 			return cmdConfig(args[1:])
 		case "midi":
 			return cmdMIDI(args[1:])
+		case "gamepad":
+			return cmdGamepad(args[1:])
 		case "version":
 			fmt.Printf("show-mapper %s (commit %s, built %s)\n", version.Version, version.Commit, version.Date)
 			return 0
@@ -76,6 +79,8 @@ Usage:
   show-mapper config init [path] write annotated example config (default ./show-mapper.yaml)
   show-mapper midi list          list OS MIDI in/out ports
   show-mapper midi monitor <dev> dump decoded MIDI events for a device (name substring)
+  show-mapper gamepad list       list game controllers (Linux evdev)
+  show-mapper gamepad monitor    dump decoded button/axis events (mapping helper)
   show-mapper version            print build info
 
 serve flags:
@@ -262,6 +267,92 @@ func midiMonitor(args []string) int {
 	fmt.Printf("Monitoring MIDI ports matching %q — press buttons, move faders. Ctrl+C to stop.\n\n", match)
 	conn, err := hw.Open(match, func(data []byte) {
 		fmt.Printf("%-13s %s\n", time.Now().Format("15:04:05.000"), midi.Describe(data))
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%v\n", err)
+		return 1
+	}
+	defer func() { _ = conn.Close() }()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	<-ctx.Done()
+	return 0
+}
+
+// --------------------------------------------------------------------------
+// gamepad helpers (discovery/mapping - see docs/gamepads.md)
+// --------------------------------------------------------------------------
+
+func cmdGamepad(args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: show-mapper gamepad <list|monitor>")
+		return 2
+	}
+	switch args[0] {
+	case "list":
+		return gamepadList()
+	case "monitor":
+		return gamepadMonitor(args[1:])
+	default:
+		fmt.Fprintf(os.Stderr, "unknown gamepad subcommand %q (want list|monitor)\n", args[0])
+		return 2
+	}
+}
+
+func gamepadList() int {
+	res, err := gamepad.InspectDevices()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "gamepad unavailable: %v\n", err)
+		return 1
+	}
+	list := res.(gamepad.DeviceList).Devices
+	if len(list) == 0 {
+		fmt.Println("No controllers found.")
+		fmt.Println("\nHints: wake the controller (press a button), check `lsusb`, and make sure your")
+		fmt.Println("user is in the \"input\" group: sudo usermod -aG input $USER (then log out/in).")
+		return 0
+	}
+	for _, d := range list {
+		fmt.Printf("%s\n", d.Name)
+		fmt.Printf("  evdev:    %s\n", d.Path)
+		if d.Joystick != "" {
+			fmt.Printf("  joystick: %s\n", d.Joystick)
+		}
+		fmt.Printf("  id:       %04x:%04x\n", d.VendorID, d.ProductID)
+		fmt.Printf("  controls: %d buttons, %d axes\n", d.Buttons, d.Axes)
+		if len(d.ControlIDs) > 0 {
+			fmt.Printf("  ids:      %s\n", strings.Join(d.ControlIDs, " "))
+		}
+	}
+	fmt.Println("\nUse a unique substring of the name as `device` (or the evdev path) in the source options.")
+	return 0
+}
+
+// gamepadMonitor prints decoded events as control IDs, one line per change.
+// This is the equivalent of `show-mapper midi monitor` for gamepads.
+func gamepadMonitor(args []string) int {
+	fs := flag.NewFlagSet("gamepad monitor", flag.ContinueOnError)
+	path := fs.String("path", "", "exact evdev node (default: first controller)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	name := ""
+	if rest := fs.Args(); len(rest) > 0 {
+		name = rest[0]
+	}
+
+	hw, err := gamepad.NewHW()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "gamepad unavailable: %v\n", err)
+		return 1
+	}
+	start := time.Now()
+	fmt.Println("Monitoring controller - press buttons, move sticks/triggers. Ctrl+C to stop.")
+	fmt.Println("Each line shows the control ID you put into a binding.")
+	fmt.Println()
+	conn, err := hw.Open(gamepad.OpenRequest{Name: name, Path: *path}, func(ev gamepad.RawEvent) {
+		fmt.Printf("%-12s %s\n", time.Since(start).Truncate(time.Millisecond), gamepad.DescribeRaw(ev))
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)

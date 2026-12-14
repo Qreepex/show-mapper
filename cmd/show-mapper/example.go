@@ -20,6 +20,14 @@ sources:
     options:
       device: APC mini mk2    # substring of the OS port name (show-mapper midi list)
 
+  # Game controller (Linux). "show-mapper gamepad list" / "gamepad monitor"
+  # show device names and control IDs. See internal/sources/gamepad/README.md.
+  # - id: pad
+  #   type: gamepad
+  #   pages: [main, fx]       # optional virtual pages (first = start page)
+  #   options:
+  #     device: 8BitDo        # substring of the kernel device name
+
 # --- Targets: where actions go ------------------------------------------------
 targets:
   - id: ma3
@@ -52,6 +60,19 @@ bindings:
       type: preset
       preset: gma3.go
       params: { page: "1", executor: "202" }
+
+  # Gamepad axis -> executor fader, or as a button above 60% (trigger: threshold).
+  # - source: pad
+  #   control: axis-rt
+  #   trigger: value
+  #   target: ma3
+  #   action: { type: fader, address: /pad, range: [0, 100] }
+
+  # Virtual page switch: no target needed. Bindings can set "page: main|fx".
+  # - source: pad
+  #   control: btn-rb
+  #   trigger: pressed
+  #   action: { type: page, pageDelta: 1 }
 
   # Hardware fader -> executor fader (0..100).
   - source: wing

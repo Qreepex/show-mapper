@@ -50,6 +50,19 @@ sources:
       device: APC mini mk2            # case-insensitive substring of the OS port
                                       # name. `show-mapper midi list` shows names.
 
+  # Game controller (Xbox/8BitDo/… on Linux). `show-mapper gamepad list`
+  # discovers devices, `gamepad monitor` shows control IDs. See
+  # internal/sources/gamepad/README.md for axis-as-button and combinations.
+  - id: pad
+    type: gamepad
+    # Virtual pages: the first entry is the start page. Bindings limited to a
+    # page only fire while it is active; `type: page` actions switch it.
+    pages: [main, rgb, fx]
+    options:
+      device: 8BitDo                  # substring of the kernel device name
+      # path: /dev/input/event26      # exact node (overrides `device`)
+      # axisRange: auto               # auto | centred | absolute
+
 # --- Targets (where actions go) -------------------------------------------------
 targets:
   # Connector type "gma3": grandMA3 over OSC/UDP with MA-appropriate defaults;
@@ -107,7 +120,63 @@ bindings:
       preset: gma3.cmd
       params: { command: "Go Executor 1.202" }
 
-  # 4) Hardware fader -> executor fader (0..100).
+  # 4) Gamepad trigger -> executor fader (0..100).
+  - id: pad-rt-fader
+    source: pad
+    control: axis-rt
+    trigger: value                    # analog movement
+    target: ma3
+    action:
+      type: fader
+      address: /pad/fader             # for gma3 targets prefer a preset action
+      range: [0, 100]
+
+  # 5) Axis as a BUTTON: fires above 60%, releases below 50% (hysteresis).
+  - id: pad-rt-trigger
+    source: pad
+    control: axis-rt
+    trigger: threshold
+    threshold: { level: 0.6, hysteresis: 0.1 }
+    target: ma3
+    action:
+      type: preset
+      preset: gma3.key
+      params: { page: "1", executor: "205" }
+
+  # 6) Combination: while LB is held, A does something different.
+  - id: pad-a-combo
+    source: pad
+    control: btn-a
+    trigger: pressed
+    requires: [btn-lb]                # held controls (same source)
+    target: ma3
+    action:
+      type: preset
+      preset: gma3.cmd
+      params: { command: "Delete" }
+
+  # 7) Virtual page switch (no target needed): RB cycles pages, wrapping.
+  - id: pad-page-next
+    source: pad
+    control: btn-rb
+    trigger: pressed
+    action:
+      type: page
+      pageDelta: 1
+
+  # 8) A binding limited to one page: A on the "rgb" page.
+  - id: pad-a-rgb
+    source: pad
+    control: btn-a
+    trigger: pressed
+    page: rgb
+    target: ma3
+    action:
+      type: preset
+      preset: gma3.cmd
+      params: { command: "Colour 3" }
+
+  # 9) Hardware fader -> executor fader (0..100).
   - id: fader-201
     source: wing
     control: fader-1

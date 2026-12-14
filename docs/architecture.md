@@ -101,6 +101,25 @@ payload is **not** repeated on release - otherwise a one-shot (`Go+`, `Pause`)
 would execute twice per press. `released` is a standalone release trigger and
 does fall back to the press payload when no release-specific value is set. `hold` fires after `holdMs` of continuous
 press (cancelled by early release); `value` fires on analog movement.
+`threshold` turns an analog control into a button: the press edge fires at
+`threshold.level`, the release edge at `threshold.level - threshold.hysteresis`
+(so a trigger/stick can drive key-style actions without chatter).
+
+**Virtual pages (generic, any source type):** a source may declare
+`pages: [main, fx, …]`; the first entry is its start page. A binding with
+`page: fx` is only live while that page is active, a binding without a page is
+global. The `action.type: page` action (`action.page` = absolute id,
+`action.pageDelta` = ±1 with wrap) switches the active page - it is handled by
+the conductor itself, so it needs **no target**. A page-specific binding
+shadows a global one for the same source/control/trigger. The active page is
+part of `Snapshot()` and is broadcast as WS `source.page`; the UI can also set
+it directly (`client.page`).
+
+**Combinations:** `binding.requires: [control, …]` lists controls of the same
+source that must be held (pressed, or above their threshold) for the binding to
+fire. A binding whose conditions are met takes precedence over a plain binding
+for the same source/control/trigger; when the conditions are not met the plain
+binding runs normally. This expresses "if A is held, B does something else".
 
 **Modes:** `momentary` (default: press → OnPress, release → OnRelease-if-set),
 `toggle` (press flips state; on → OnPress + LED, off → OnRelease + LED off).
@@ -108,6 +127,7 @@ press (cancelled by early release); `value` fires on analog movement.
 **Action kinds:** `command` (string payload, e.g. MA3 syntax), `value`
 (fixed numbers on press/release), `fader` (source value scaled into a range),
 `preset` (helper-module template + params, resolved at dispatch),
+`page` (conductor-local virtual-page switch, see above),
 serialization `int` (default) or `float` per binding.
 
 Error philosophy: config structural problems → rejected with a message list;
@@ -363,6 +383,8 @@ items, deliberately flagged rather than done half-heartedly.
 │  ├─ core/                 types, interfaces, registries, conductor, binding resolution, presets + binding templates
 │  ├─ config/               config schema, validation, load/save
 │  ├─ sources/midi/         HW abstraction (cgo/nocgo), source impl, profiles (builtin+custom)
+│  ├─ sources/gamepad/      game controllers: evdev backend (Linux) + stub, capability-derived controls
+│  ├─ sources/sim/          virtual in-browser surface
 │  ├─ targets/osc/          OSC/UDP target
 │  ├─ helpers/gma3/         grandMA3 helper module: action presets, templates, gma3 target type
 │  ├─ server/               REST, WS hub, SPA embedding (+ dist/ placeholders)

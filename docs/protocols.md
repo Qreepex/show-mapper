@@ -23,8 +23,8 @@ contract; change code + types (`web/src/lib/types.ts`) + this doc together.
 | GET | `/api/update/status` | → `UpdateStatus` | last known update state (no network unless repo changed) |
 | POST | `/api/update/check` | → `UpdateStatus` | query GitHub releases now; broadcasts `update.available` when newer |
 | POST | `/api/update/apply` | → `{ok, message}` | download + install the detected release (checksum-verified; restart app after) |
-| GET | `/api/state` | → `{connectors: [{id, kind, type, status{state, detail}, controls?}], configPath}` | runtime connector snapshot |
-| GET | `/api/sources/{type}/inspect` | → `{ok:true, result:{...}}` or `{ok:false, error}` | connector-provided enumeration. For `midi`: `result = {in:[{number,name}], out:[…]}`; non-CGO builds return ok:false with a hint. 404 if the type has no inspector. |
+| GET | `/api/state` | → `{connectors: [{id, kind, type, status{state, detail}, controls?, page?, pages?}], configPath}` | runtime connector snapshot (`page`/`pages` = active and declared virtual pages of a source) |
+| GET | `/api/sources/{type}/inspect` | → `{ok:true, result:{...}}` or `{ok:false, error}` | connector-provided enumeration. For `midi`: `result = {in:[{number,name}], out:[…]}`; non-CGO builds return ok:false with a hint. For `gamepad`: `result = {devices:[{name, path, joystick, vendorId, productId, axes, buttons, controlIds}]}`; non-Linux builds return ok:false. 404 if the type has no inspector. |
 
 `GET /` (anything non-`/api`, non-`/ws`) serves the embedded SPA
 (adapter-static output; history fallback to `200.html`).
@@ -46,6 +46,7 @@ contract; change code + types (`web/src/lib/types.ts`) + this doc together.
 | `source.event` | `{source, control, kind: pressed\|released\|value, value: 0..1, raw, when}` | every physical control change (incl. unmapped `note:N`/`cc:N`) |
 | `target.action` | `{binding, ok, error?, action{target, kind, address, args}}` | after each dispatched action (ok=false on send failure) |
 | `connector.status` | `{id, kind: source\|target, type, status{state, detail}}` | connect/error/connected transitions |
+| `source.page` | `{source, page, pages[]}` | a source's active virtual page changed (page-switch binding or a UI `client.page`) |
 | `config.updated` | `Config` | after a successful `PUT /api/config` (any client) |
 | `update.available` | `UpdateStatus` | when an update check (startup or manual) found a newer release |
 
@@ -56,6 +57,7 @@ Messages use the same Envelope. Implemented today:
 | type | data | effect |
 |---|---|---|
 | `client.sim` | `{source, control, kind: pressed\|released\|value, value}` | injects an event into a `sim` (virtual surface) source, flowing through normal dispatch |
+| `client.page` | `{source, page}` | switches a source's live virtual page by hand (the configured start page is unchanged) |
 
 All other inbound types are reserved for the `client.*` namespace (e.g.
 feature `client.test-binding`, `client.led-test`); unknown types are ignored.
@@ -63,8 +65,8 @@ feature `client.test-binding`, `client.led-test`); unknown types are ignored.
 ## Field/enum values
 
 Single source of truth is the backend (`/api/meta` mirrors them):
-`triggers: [pressed, released, hold, value]` · `modes: [momentary, toggle]` ·
-`actionTypes: [command, value, fader]` · `valueType: int|float` ·
+`triggers: [pressed, released, hold, value, threshold]` · `modes: [momentary, toggle]` ·
+`actionTypes: [command, value, fader, preset, page]` · `valueType: int|float` ·
 `controlKinds: [pad, button, fader, encoder]` ·
 `ledStyles: [none, onOff, velocity, apc2-rgb]` · status states:
 `connecting|connected|disconnected|error`.

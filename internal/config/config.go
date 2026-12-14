@@ -137,6 +137,13 @@ type SourceConfig struct {
 	// Profile selects the device layout for connectors that need one
 	// (e.g. MIDI device profiles "apc-mini-mk2"). See docs/midi-devices.md.
 	Profile string `yaml:"profile,omitempty" json:"profile,omitempty"`
+	// Pages declares VIRTUAL PAGES of this source instance. This is generic
+	// (every connector type benefits): a binding may be limited to one page
+	// (`binding.page`) and a `type: page` action switches the active page, so
+	// the same physical control does different things per page.
+	// The first entry is the page the source starts on. Empty = no pages
+	// (all bindings always active, exactly as before).
+	Pages []string `yaml:"pages,omitempty" json:"pages,omitempty"`
 	// Options holds connector-type-specific settings (decoded by the connector).
 	Options map[string]any `yaml:"options,omitempty" json:"options,omitempty"`
 }
@@ -163,16 +170,59 @@ type Binding struct {
 	// HoldMs is the press duration (milliseconds) after which a "hold" binding fires.
 	// Only used when Trigger == "hold". Default: 500.
 	HoldMs int `yaml:"holdMs,omitempty" json:"holdMs,omitempty"`
+	// Threshold turns an ANALOG control into a button when Trigger ==
+	// "threshold": the press edge fires at value >= level, the release edge at
+	// value <= level-hysteresis. Ignored for other triggers.
+	Threshold *ThresholdConfig `yaml:"threshold,omitempty" json:"threshold,omitempty"`
+	// Page limits this binding to one virtual page of its source (see
+	// SourceConfig.Pages). Empty = active on every page (a "global" binding).
+	// A page-specific binding takes precedence over a global one for the same
+	// control and trigger.
+	Page string `yaml:"page,omitempty" json:"page,omitempty"`
+	// Requires lists control IDs of the SAME source that must be held down
+	// (pressed, or above threshold) for this binding to fire. This is how
+	// combinations are expressed: "while btn-l1 is held, btn-a does something
+	// else". A binding with requires takes precedence over a plain binding for
+	// the same control/trigger.
+	Requires []string `yaml:"requires,omitempty" json:"requires,omitempty"`
 	// Mode: "momentary" (default) or "toggle".
 	// - momentary: OnPress on press, OnRelease on release.
 	// - toggle:    press toggles internal state; "on" sends OnPress/first value,
 	//              "off" sends OnRelease/second value. Also drives pad LEDs.
-	Mode   string       `yaml:"mode,omitempty" json:"mode,omitempty"`
+	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
+	// Target is the TargetConfig.ID to send to. Not needed for
+	// `action.type: page` (a page switch is local to the source).
 	Target string       `yaml:"target" json:"target"` // TargetConfig.ID
 	Action ActionConfig `yaml:"action" json:"action"`
 	// LED optionally configures pad/button LED feedback for toggle bindings
 	// (only effective if the source device has LEDs, e.g. APC mini mk2).
 	LED *LEDConfig `yaml:"led,omitempty" json:"led,omitempty"`
+}
+
+// ThresholdConfig is the analog-to-button conversion of a `threshold` trigger.
+// Values are normalized 0..1 like core.Event.Value.
+type ThresholdConfig struct {
+	// Level is the normalized axis value at which the press edge fires.
+	Level float64 `yaml:"level" json:"level"`
+	// Hysteresis is the distance below Level at which the release edge fires
+	// (prevents chatter around the threshold). Default: 0.05.
+	Hysteresis float64 `yaml:"hysteresis,omitempty" json:"hysteresis,omitempty"`
+}
+
+// LevelOrDefault returns the configured level (0.5 when unset).
+func (t *ThresholdConfig) LevelOrDefault() float64 {
+	if t == nil {
+		return 0.5
+	}
+	return t.Level
+}
+
+// HysteresisOrDefault returns the configured hysteresis (0.05 when unset).
+func (t *ThresholdConfig) HysteresisOrDefault() float64 {
+	if t == nil || t.Hysteresis <= 0 {
+		return 0.05
+	}
+	return t.Hysteresis
 }
 
 // LEDConfig describes the desired LED look for the "on" state of a toggle.
@@ -226,13 +276,45 @@ type ActionConfig struct {
 	// "int" (int32) or "float" (float32). Default "int" — grandMA3 faders
 	// expect integers, see internal/helpers/gma3/README.md.
 	ValueType string `yaml:"valueType,omitempty" json:"valueType,omitempty"`
+
+	// Type "page": switch the active virtual page of the binding's source.
+	// Page selects an absolute page id from SourceConfig.Pages; PageDelta
+	// steps relative to the active page (+1 next, -1 previous, wrapping).
+	// At most one of the two is used.
+	Page      string `yaml:"page,omitempty" json:"page,omitempty"`
+	PageDelta int    `yaml:"pageDelta,omitempty" json:"pageDelta,omitempty"`
 }
 
 // Key returns the stable identity used for runtime state (toggles, timers, UI).
+// Page and requires are part of the identity: the same control/trigger may
+// legitimately be mapped several times (once per page, or with different
+// hold-combinations), and those are separate bindings.
 func (b Binding) Key() string {
 	if b.ID != "" {
 		return b.ID
 	}
+	k := b.Source + "/" + b.Control + "/" + b.Trigger
+	if b.Page != "" {
+		k += "@" + b.Page
+	}
+	if len(b.Requires) > 0 {
+		req := append([]string(nil), b.Requires...)
+		sort.Strings(req)
+		k += "+" + strings.Join(req, "+")
+	}
+	return k
+}
+
+// Specific reports whether the binding is constrained beyond
+// source/control/trigger - a page restriction or a held-control combination.
+// Specific bindings take precedence over plain (global, unconditional) ones.
+func (b Binding) Specific() bool {
+	return b.Page != "" || len(b.Requires) > 0
+}
+
+// KeyOf returns the page-agnostic identity used to detect overlap
+// (source/control/trigger). Shared by the backend and the web UI.
+func (b Binding) KeyOf() string {
 	return b.Source + "/" + b.Control + "/" + b.Trigger
 }
 
@@ -241,10 +323,13 @@ const (
 	TriggerReleased = "released"
 	TriggerHold     = "hold"
 	TriggerValue    = "value"
+	// TriggerThreshold makes an analog control behave like a button
+	// (axis-as-button with hysteresis, see Binding.Threshold).
+	TriggerThreshold = "threshold"
 )
 
 // Triggers lists the valid binding triggers (exposed to the UI via /api/meta).
-var Triggers = []string{TriggerPressed, TriggerReleased, TriggerHold, TriggerValue}
+var Triggers = []string{TriggerPressed, TriggerReleased, TriggerHold, TriggerValue, TriggerThreshold}
 
 const (
 	ModeMomentary = "momentary"
@@ -261,10 +346,13 @@ const (
 	// ActionPreset is a helper-module action stored by reference
 	// (preset id + params), resolved at dispatch time via the preset registry.
 	ActionTypePreset = "preset"
+	// ActionPage switches the source's active virtual page. It is handled by
+	// the conductor itself - no target involved.
+	ActionPage = "page"
 )
 
 // ActionTypes lists the valid action types.
-var ActionTypes = []string{ActionCommand, ActionValue, ActionFader, ActionTypePreset}
+var ActionTypes = []string{ActionCommand, ActionValue, ActionFader, ActionTypePreset, ActionPage}
 
 const (
 	ValueTypeInt   = "int"
@@ -502,8 +590,19 @@ func (c *Config) applyDefaults() {
 		if b.Trigger == TriggerHold && b.HoldMs <= 0 {
 			b.HoldMs = 500
 		}
+		if b.Trigger == TriggerThreshold && b.Threshold == nil {
+			// Convenience: a threshold binding works without explicit config;
+			// 0.5 with 0.05 hysteresis is the sane default for analog triggers.
+			b.Threshold = &ThresholdConfig{Level: 0.5}
+		}
 		if b.Action.ValueType == "" {
 			b.Action.ValueType = ValueTypeInt
+		}
+	}
+	for i := range c.Sources {
+		s := &c.Sources[i]
+		if s.Pages == nil {
+			s.Pages = []string{}
 		}
 	}
 }
@@ -526,14 +625,35 @@ func (c Config) Warnings() []string {
 	}
 
 	var out []string
+	pagesOf := map[string]map[string]bool{}
+	for _, s := range c.Sources {
+		set := map[string]bool{}
+		for _, p := range s.Pages {
+			set[p] = true
+		}
+		pagesOf[s.ID] = set
+	}
+
 	missingSources := map[string]int{}
 	missingTargets := map[string]int{}
+	missingPages := map[string]int{}
+	missingPageRefs := map[string]int{}
 	for _, b := range c.Bindings {
 		if b.Source != "" && !srcIDs[b.Source] {
 			missingSources[b.Source]++
 		}
-		if b.Target != "" && !tgtIDs[b.Target] {
+		// Page-switch actions never touch a target.
+		if b.Target != "" && !tgtIDs[b.Target] && b.Action.Type != ActionPage {
 			missingTargets[b.Target]++
+		}
+		// A binding limited to a page its source does not declare can never
+		// fire - exactly the kind of silent no-op that hurts at show time.
+		if b.Page != "" && srcIDs[b.Source] && !pagesOf[b.Source][b.Page] {
+			missingPages[b.Page]++
+		}
+		if b.Action.Type == ActionPage && b.Action.Page != "" &&
+			srcIDs[b.Source] && !pagesOf[b.Source][b.Action.Page] {
+			missingPageRefs[b.Action.Page]++
 		}
 	}
 	// Group per missing id: one line per id instead of one per binding (a
@@ -543,6 +663,12 @@ func (c Config) Warnings() []string {
 	}
 	for _, id := range sortedCountKeys(missingTargets) {
 		out = append(out, fmt.Sprintf("%d binding(s) reference the missing target %q - they are inactive until that target exists again", missingTargets[id], id))
+	}
+	for _, id := range sortedCountKeys(missingPages) {
+		out = append(out, fmt.Sprintf("%d binding(s) are limited to page %q, which their source does not declare - they never fire (add the page in Sources)", missingPages[id], id))
+	}
+	for _, id := range sortedCountKeys(missingPageRefs) {
+		out = append(out, fmt.Sprintf("%d page-switch binding(s) select page %q, which the source does not declare - the switch is ignored", missingPageRefs[id], id))
 	}
 	return out
 }
@@ -584,6 +710,19 @@ func (c Config) Validate() error {
 			errs = append(errs, fmt.Errorf("duplicate source id %q", s.ID))
 		}
 		srcIDs[s.ID] = true
+	}
+
+	for _, s := range c.Sources {
+		pageIDs := map[string]bool{}
+		for _, p := range s.Pages {
+			if !idRule.MatchString(p) {
+				errs = append(errs, fmt.Errorf("source %q: page %q must match %s", s.ID, p, idRule))
+			}
+			if pageIDs[p] {
+				errs = append(errs, fmt.Errorf("source %q: duplicate page %q", s.ID, p))
+			}
+			pageIDs[p] = true
+		}
 	}
 
 	profIDs := map[string]bool{}
@@ -656,8 +795,28 @@ func (c Config) Validate() error {
 		if b.Source == "" {
 			errs = append(errs, fmt.Errorf("%s: source is required", where))
 		}
-		if b.Target == "" {
+		// Page-switch actions are local to the source: no target needed.
+		if b.Target == "" && b.Action.Type != ActionPage {
 			errs = append(errs, fmt.Errorf("%s: target is required", where))
+		}
+		if b.Page != "" && !idRule.MatchString(b.Page) {
+			errs = append(errs, fmt.Errorf("%s: page must match %s", where, idRule))
+		}
+		for _, req := range b.Requires {
+			if req == "" {
+				errs = append(errs, fmt.Errorf("%s: requires must not contain empty control ids", where))
+			}
+		}
+		if b.Threshold != nil {
+			if b.Trigger != TriggerThreshold {
+				errs = append(errs, fmt.Errorf("%s: threshold is only valid with trigger %q", where, TriggerThreshold))
+			}
+			if b.Threshold.Level < 0 || b.Threshold.Level > 1 {
+				errs = append(errs, fmt.Errorf("%s: threshold.level must be between 0 and 1", where))
+			}
+			if b.Threshold.Hysteresis < 0 || b.Threshold.Hysteresis > 1 {
+				errs = append(errs, fmt.Errorf("%s: threshold.hysteresis must be between 0 and 1", where))
+			}
 		}
 		if b.Control == "" {
 			errs = append(errs, fmt.Errorf("%s: control is required", where))
@@ -693,6 +852,18 @@ func (a ActionConfig) validate(where string) []error {
 	if a.Type == ActionTypePreset {
 		if a.Preset == "" {
 			errs = append(errs, fmt.Errorf("%s: action.preset required for type=preset", where))
+		}
+		return errs
+	}
+	if a.Type == ActionPage {
+		if a.Page == "" && a.PageDelta == 0 {
+			errs = append(errs, fmt.Errorf("%s: action.page or action.pageDelta required for type=page", where))
+		}
+		if a.PageDelta != 0 && a.PageDelta != 1 && a.PageDelta != -1 {
+			errs = append(errs, fmt.Errorf("%s: action.pageDelta must be -1, 0 or 1", where))
+		}
+		if a.Page != "" && !idRule.MatchString(a.Page) {
+			errs = append(errs, fmt.Errorf("%s: action.page must match %s", where, idRule))
 		}
 		return errs
 	}
