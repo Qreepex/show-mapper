@@ -85,9 +85,9 @@ Handy: `show-mapper midi list`, `show-mapper midi monitor <device>`.
 
 | Area | Status |
 | --- | --- |
-| Sources | **MIDI** (APC mini mk2 verified; Akai MPD32, MPK mini MK3 + APC mini best-effort (TODO hardware-verification); custom boards via config/UI) · **`sim` virtual surface (in-browser board, no hardware/CGO needed)** · Stream Deck (USB HID) planned next - see TODO.md |
-| Triggers/Modes | pressed · released · hold (ms) · value · momentary · toggle (pad-LED feedback) |
-| Mappings | single bindings · **preconfigured mappings** (board → target templates; "all pads + buttons → executor keys" maps a whole surface in one click, behaviour follows the executor's MA3 key function) · bulk assign (ranges, counting params) |
+| Sources | **MIDI** (APC mini mk2 verified; Akai MPD32, MPK mini MK3 + APC mini best-effort (TODO hardware-verification); custom boards via config/UI) · **`gamepad` game controllers** (Linux evdev: 8BitDo on its dongle, Xbox, DualSense, sticks/pedals; pure Go, no CGO) · **`sim` virtual surface (in-browser board, no hardware/CGO needed)** · Stream Deck (USB HID) planned next - see TODO.md |
+| Triggers/Modes | pressed · released · hold (ms) · value · **threshold** (axis as button, with hysteresis) · momentary · toggle (pad-LED feedback) |
+| Mappings | single bindings · **virtual pages per source** (`binding.page` + `type: page` switch actions, live page bar + WS sync) · **combinations** (`requires: [held controls]`) · **preconfigured mappings** (board → target templates; "all pads + buttons → executor keys" maps a whole surface in one click, behaviour follows the executor's MA3 key function) · bulk assign (ranges, counting params) |
 | Targets | generic `osc` module (per-instance NIC bind via `localAddress`) · **`gma3` target type** (grandMA3 over OSC, shipped by its module) with stored preset actions (Go/GoBack/Pause/Flash/Temp/On/Off/Key/Fader/free cmd) — the editor adapts per target type |
 | Realtime UI | WebSocket ticker + connector status; config hot-reload on UI save *and* disk edits |
 | Config | single portable YAML (auto-detected next to the binary) · full **and per-section** UI import/export (bindings·sources·targets·boards) · hand-editable |
@@ -99,6 +99,7 @@ Handy: `show-mapper midi list`, `show-mapper midi monitor <device>`.
 
 - **[docs/architecture.md](docs/architecture.md)** - the architecture & build plan, naming conventions, extension guides
 - [docs/midi-devices.md](docs/midi-devices.md) - drivers FAQ, board profiles, adding boards
+- [internal/sources/gamepad/README.md](internal/sources/gamepad/README.md) - game controllers: setup, axis-as-button, pages, combinations
 - Module docs live inside modules: [`internal/targets/osc`](internal/targets/osc/README.md) (generic OSC) · [`internal/helpers/gma3`](internal/helpers/gma3/README.md) (grandMA3 setup + presets)
 - [docs/protocols.md](docs/protocols.md) - REST + WebSocket reference
 - [docs/releasing.md](docs/releasing.md) - versioning, CI releases, CGO per OS
@@ -108,10 +109,11 @@ Handy: `show-mapper midi list`, `show-mapper midi monitor <device>`.
 ## Repo layout (short)
 
 ```
-cmd/show-mapper/        CLI entry (serve, config init, midi list|monitor, version)
+cmd/show-mapper/        CLI entry (serve, config init, midi list|monitor, gamepad list|monitor, version)
 internal/core/         domain model: Source/Target interfaces, registry, conductor
 internal/config/       YAML config model + validation
 internal/sources/midi/ MIDI connector (RtMidi, CGO-gated) + board profiles
+internal/sources/gamepad/ game controllers (Linux evdev, pure Go)
 internal/targets/osc/  OSC/UDP target module
 internal/helpers/gma3/ grandMA3 action-preset helper module
 internal/server/         REST + WebSocket hub + embedded SPA

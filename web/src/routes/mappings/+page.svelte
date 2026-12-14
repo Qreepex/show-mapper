@@ -14,11 +14,17 @@
   import TextInput from "$lib/ui/TextInput.svelte";
   import NumberInput from "$lib/ui/NumberInput.svelte";
   import SelectInput from "$lib/ui/SelectInput.svelte";
+  import CheckboxInput from "$lib/ui/CheckboxInput.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import BulkAssign from "$lib/ui/BulkAssign.svelte";
   import PreconfiguredMappings from "$lib/ui/PreconfiguredMappings.svelte";
   import WarningBanner from "$lib/ui/WarningBanner.svelte";
-  import { controlsFor as resolveControls } from "$lib/controls";
+  import PageBar from "$lib/ui/PageBar.svelte";
+  import RequiresEditor from "$lib/ui/RequiresEditor.svelte";
+  import ThresholdEditor from "$lib/ui/ThresholdEditor.svelte";
+  import PageActionEditor from "$lib/ui/PageActionEditor.svelte";
+  import { controlsFor as resolveControls, triggersForKind } from "$lib/controls";
+  import { live } from "$lib/ws.svelte";
 
   const d = new ConfigDraft();
   onMount(() => d.init());
@@ -26,9 +32,30 @@
   let showBulk = $state(false);
   let showPresets = $state(false);
 
+  // Filter/grouping for large configs: a show can easily have 100+ bindings.
+  let filterSource = $state("");
+  let filterPage = $state("");
+  let onlyIssues = $state(false);
+
   function controlsFor(sourceId: string): { id: string; label: string; kind: string }[] {
     if (!d.cfg) return [];
     return resolveControls(d.cfg, d.meta, sourceId);
+  }
+
+  function sourceById(id: string) {
+    return d.cfg?.sources.find((s) => s.id === id);
+  }
+
+  function pagesOf(sourceId: string): string[] {
+    return sourceById(sourceId)?.pages ?? [];
+  }
+
+  function controlKind(sourceId: string, control: string): string {
+    return controlsFor(sourceId).find((c) => c.id === control)?.kind ?? "";
+  }
+
+  function controlLabel(sourceId: string, control: string): string {
+    return controlsFor(sourceId).find((c) => c.id === control)?.label ?? control;
   }
 
   // ---- target-typed actions -------------------------------------------------
@@ -102,8 +129,103 @@
     });
   }
 
+  /** Add a binding that is limited to the given page (and optionally a control). */
+  function addPageBinding(sourceId: string, page: string, control = "") {
+    addBinding();
+    if (!d.cfg) return;
+    const b = d.cfg.bindings[d.cfg.bindings.length - 1];
+    b.source = sourceId;
+    b.page = page;
+    b.control = control;
+  }
+
   function numdef(v: unknown): number {
     return typeof v === "number" ? v : 0;
+  }
+
+  // Analog controls (axes) additionally offer the fader/threshold triggers.
+  // Shares the logic with the bulk-assign panel via lib/controls.
+  function triggersFor(kind: string) {
+    return triggersForKind(d.meta?.triggers ?? [], kind);
+  }
+
+  // Raw action types offered by the generic form. `page` is a conductor-local
+  // action, so it is available for every binding regardless of target.
+  const rawActionTypes: ActionType[] = ["command", "value", "fader", "page"];
+
+  function setRawType(b: Binding, t: ActionType) {
+    b.action.type = t;
+    if (t === "page") {
+      b.action.address = "";
+      b.action.command = "";
+      b.action.page = "";
+      b.action.pageDelta = 1;
+      if (b.mode === "toggle") b.mode = "momentary";
+    } else {
+      b.action.page = "";
+      b.action.pageDelta = 0;
+      if (b.action.address === "") b.action.address = "/cmd";
+    }
+  }
+
+
+  // ---- list filtering -------------------------------------------------------
+
+  const missingTarget = (b: Binding) =>
+    b.action.type !== "page" && b.target !== "" && !d.cfg?.targets.some((t) => t.id === b.target);
+  const missingPage = (b: Binding) =>
+    !!b.page && !pagesOf(b.source).includes(b.page);
+
+  const shown = $derived(
+    (d.cfg?.bindings ?? [])
+      .map((b, i) => ({ b, i }))
+      .filter(({ b }) => !filterSource || b.source === filterSource)
+      .filter(({ b }) => !filterPage || b.page === filterPage)
+      .filter(({ b }) => !onlyIssues || missingTarget(b) || missingPage(b)),
+  );
+
+  const counts = $derived({
+    total: d.cfg?.bindings.length ?? 0,
+    global: (d.cfg?.bindings ?? []).filter((b) => !b.page).length,
+    pageBound: (d.cfg?.bindings ?? []).filter((b) => !!b.page).length,
+    combos: (d.cfg?.bindings ?? []).filter((b) => (b.requires ?? []).length > 0).length,
+  });
+
+  // Renaming a page must carry the bindings along, otherwise they silently
+  // stop firing (the conductor only matches declared page ids).
+  function renamePage(sourceId: string, from: string, to: string) {
+    if (!d.cfg) return;
+    const src = sourceById(sourceId);
+    if (!src?.pages) return;
+    src.pages = src.pages.map((p) => (p === from ? to : p));
+    for (const b of d.cfg.bindings) {
+      if (b.source === sourceId && b.page === from) b.page = to;
+      if (b.source === sourceId && b.action.type === "page" && b.action.page === from) {
+        b.action.page = to;
+      }
+    }
+  }
+
+  function removePage(sourceId: string, page: string) {
+    if (!d.cfg) return;
+    const src = sourceById(sourceId);
+    if (!src?.pages) return;
+    const affected = (d.cfg.bindings ?? []).filter((b) => b.source === sourceId && b.page === page).length;
+    if (affected > 0 && !confirm(`Remove page "${page}"? ${affected} binding(s) limited to it will deactivate.`)) {
+      return;
+    }
+    src.pages = src.pages.filter((p) => p !== page);
+  }
+
+  function addPage(sourceId: string) {
+    if (!d.cfg) return;
+    const src = sourceById(sourceId);
+    if (!src) return;
+    if (!src.pages) src.pages = [];
+    let n = src.pages.length + 1;
+    let id = `page-${n}`;
+    while (src.pages.includes(id)) id = `page-${++n}`;
+    src.pages = [...src.pages, id];
   }
 </script>
 
@@ -129,7 +251,9 @@
       if (!d.cfg) return;
       const srcs = new Set(d.cfg.sources.map((s) => s.id));
       const tgts = new Set(d.cfg.targets.map((t) => t.id));
-      d.cfg.bindings = (d.cfg.bindings ?? []).filter((b) => srcs.has(b.source) && tgts.has(b.target));
+      d.cfg.bindings = (d.cfg.bindings ?? []).filter(
+        (b) => srcs.has(b.source) && (tgts.has(b.target) || b.action.type === "page"),
+      );
     }}
   />
 
@@ -178,17 +302,103 @@
     </EmptyState>
   {:else if d.cfg.bindings.length === 0}
     <EmptyState>
-      <p>No bindings yet. Press buttons on your board (or the <a href="/surface">Surface</a>) while watching the Dashboard ticker to discover control IDs (<code>pad-0-0</code>, <code>note:36</code>…).</p>
+      <p>No bindings yet. Press buttons on your board (or the <a href="/surface">Surface</a>) while watching the Dashboard ticker to discover control IDs (<code>pad-0-0</code>, <code>btn-a</code>, <code>axis-lt</code>…).</p>
       <Button variant="primary" onclick={addBinding}>+ Add your first binding</Button>
     </EmptyState>
+  {:else}
+    <!-- Page overview: one strip per source, with per-page binding counts and
+         the live page. Pages are the show's "layers" - keeping them visible
+         here makes the mental model obvious instead of hiding it in config. -->
+    {#each d.cfg.sources as src (src.id)}
+      <div class="pagecard">
+        <PageBar
+          source={src.id}
+          pages={src.pages ?? []}
+          playable
+          onadd={() => addPage(src.id)}
+          onremove={(p) => removePage(src.id, p)}
+          onrename={(from, to) => renamePage(src.id, from, to)}
+        />
+        {#if src.type === "gamepad"}
+          <p class="muted tiny">
+            Tip: bind a <em>page switch</em> to e.g. <code>btn-lb</code> + “next page”
+            so one physical button cycles the controller's layout.
+          </p>
+        {/if}
+      </div>
+    {/each}
+
+    <div class="toolbar">
+      <Field label="Source">
+        <SelectInput
+          value={filterSource}
+          allowEmpty="all sources"
+          options={(d.cfg.sources ?? []).map((s) => s.id)}
+          onchange={(e: Event) => {
+            filterSource = (e.currentTarget as HTMLSelectElement).value;
+            filterPage = "";
+          }}
+        />
+      </Field>
+      {#if filterSource && pagesOf(filterSource).length > 0}
+        <Field label="Page">
+          <SelectInput
+            value={filterPage}
+            allowEmpty="all pages"
+            options={pagesOf(filterSource)}
+            onchange={(e: Event) => (filterPage = (e.currentTarget as HTMLSelectElement).value)}
+          />
+        </Field>
+      {/if}
+      <Field label="Show only">
+        <CheckboxInput bind:checked={onlyIssues} label="broken bindings" />
+      </Field>
+      <span class="muted stats">
+        {counts.total} binding{counts.total === 1 ? "" : "s"} · {counts.global} global ·
+        {counts.pageBound} page-bound · {counts.combos} combination{counts.combos === 1 ? "" : "s"}
+        {#if shown.length !== counts.total}
+          · showing {shown.length}
+        {/if}
+      </span>
+    </div>
+
+    {#if shown.length === 0}
+      <EmptyState>
+        <p>No bindings match this filter.</p>
+      </EmptyState>
+    {/if}
   {/if}
 
-  {#each d.cfg.bindings as b, i (i)}
+  {#each shown as { b, i } (b.id ?? i)}
     {@const tpres = presetsFor(targetTypeOf(b))}
-    <Card title={`${b.source}:${b.control || "?"} → ${b.target}`}>
+    {@const kind = controlKind(b.source, b.control)}
+    {@const isPageAction = b.action.type === "page"}
+    {@const issues = missingTarget(b) || missingPage(b)}
+    <Card
+      title={`${b.source}:${b.control || "?"}${b.page ? ` [${b.page}]` : ""} → ${isPageAction ? "page switch" : b.target}`}
+    >
       {#snippet actions()}
+        {#if kind === "encoder" || kind === "fader"}
+          <span class="tag">analog</span>
+        {/if}
+        {#if (b.requires ?? []).length > 0}
+          <span class="tag combo">combo</span>
+        {/if}
+        {#if b.page}
+          <span class="tag page">{b.page}</span>
+        {:else}
+          <span class="tag">global</span>
+        {/if}
         <Button variant="danger" onclick={() => d.cfg && d.cfg.bindings.splice(i, 1)}>✕ remove</Button>
       {/snippet}
+
+      {#if issues}
+        <p class="warnbox">
+          {#if missingTarget(b)}⚠ target “{b.target}” does not exist. {/if}
+          {#if missingPage(b)}⚠ page “{b.page}” is not declared for {b.source}. {/if}
+          The binding is inactive.
+        </p>
+      {/if}
 
       <div class="rowline">
         <Field label="Source">
@@ -196,7 +406,7 @@
             onchange={(e: Event) => { b.source = (e.currentTarget as HTMLSelectElement).value; }} />
         </Field>
         <Field label="Control (pick or type raw)">
-          <TextInput mono list={`ctrllist-${i}`} value={b.control} placeholder="pad-0-0 …"
+          <TextInput mono list={`ctrllist-${i}`} value={b.control} placeholder="btn-a …"
             oninput={(e: Event) => { b.control = (e.currentTarget as HTMLInputElement).value; }} />
           <datalist id={`ctrllist-${i}`}>
             {#each controlsFor(b.source) as c (c.id)}
@@ -205,7 +415,7 @@
           </datalist>
         </Field>
         <Field label="Trigger">
-          <SelectInput value={b.trigger} options={d.meta.triggers}
+          <SelectInput value={b.trigger} options={triggersFor(kind)}
             onchange={(e: Event) => { b.trigger = (e.currentTarget as HTMLSelectElement).value as Trigger; }} />
         </Field>
         {#if b.trigger === "hold"}
@@ -214,17 +424,39 @@
               oninput={(e: Event) => { b.holdMs = Number((e.currentTarget as HTMLInputElement).value); }} />
           </Field>
         {/if}
-        <Field label="Mode">
-          <SelectInput value={b.mode ?? "momentary"} options={d.meta.modes}
-            onchange={(e: Event) => { b.mode = (e.currentTarget as HTMLSelectElement).value as Mode; }} />
-        </Field>
-        <Field label="Target">
-          <SelectInput value={b.target} options={d.cfg.targets.map((t) => t.id)}
-            onchange={(e: Event) => { b.target = (e.currentTarget as HTMLSelectElement).value; }} />
+        {#if !isPageAction}
+          <Field label="Mode">
+            <SelectInput value={b.mode ?? "momentary"} options={d.meta.modes}
+              onchange={(e: Event) => { b.mode = (e.currentTarget as HTMLSelectElement).value as Mode; }} />
+          </Field>
+          <Field label="Target">
+            <SelectInput value={b.target} options={d.cfg.targets.map((t) => t.id)}
+              onchange={(e: Event) => { b.target = (e.currentTarget as HTMLSelectElement).value; }} />
+          </Field>
+        {/if}
+        <Field label="Page">
+          <SelectInput value={b.page ?? ""} allowEmpty="all pages (global)"
+            options={pagesOf(b.source)}
+            onchange={(e: Event) => { b.page = (e.currentTarget as HTMLSelectElement).value || undefined; }} />
         </Field>
       </div>
 
-      {#if tpres.length > 0}
+      {#if b.trigger === "threshold"}
+        <ThresholdEditor binding={b} />
+      {/if}
+
+      {#if kind === "encoder" || kind === "fader"}
+        <p class="muted tiny">
+          {controlLabel(b.source, b.control)} is analog: <code>value</code> sends it as a fader,
+          <code>threshold</code> turns it into a button.
+        </p>
+      {/if}
+
+      <RequiresEditor binding={b} controls={controlsFor(b.source)} />
+
+      {#if isPageAction}
+        <PageActionEditor binding={b} pages={pagesOf(b.source)} />
+      {:else if tpres.length > 0}
         <!-- target with helper actions (e.g. grandMA3): ONLY the functions form -->
         <div class="rowline">
           <Field label="Action (grandMA3)">
@@ -263,14 +495,12 @@
             This binding uses a raw action against a grandMA3 target — pick a grandMA3 function above.
           </p>
         {/if}
-      {/if}
-
-      {#if tpres.length === 0}
+      {:else}
         <!-- generic / raw action form (targets without helper functions) -->
         <div class="rowline">
           <Field label="Action type">
-            <SelectInput value={b.action.type} options={d.meta.actionTypes.filter((t) => t !== "preset")}
-              onchange={(e: Event) => { b.action.type = (e.currentTarget as HTMLSelectElement).value as ActionType; }} />
+            <SelectInput value={b.action.type} options={rawActionTypes}
+              onchange={(e: Event) => { setRawType(b, (e.currentTarget as HTMLSelectElement).value as ActionType); }} />
           </Field>
           <Field label="Address" grow>
             <TextInput mono value={b.action.address} placeholder="/cmd, /Page1/Fader201, …"
@@ -317,7 +547,8 @@
           </div>
         {/if}
       {/if}
-      {#if b.mode === "toggle"}
+
+      {#if b.mode === "toggle" && !isPageAction}
         <div class="rowline">
           <Field label="LED color (toggle)">
             <SelectInput value={b.led?.color ?? "green"} options={LED_COLORS}
@@ -331,4 +562,65 @@
       {/if}
     </Card>
   {/each}
+
+  {#if filterSource && pagesOf(filterSource).length > 0}
+    <div class="row">
+      {#each pagesOf(filterSource) as p (p)}
+        <Button variant="ghost" onclick={() => addPageBinding(filterSource, p)}>
+          + binding on page “{p}”
+        </Button>
+      {/each}
+    </div>
+  {/if}
 {/if}
+
+<style>
+  .toolbar {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.8rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.9rem;
+    padding: 0.6rem 0.8rem;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+  }
+  .stats {
+    margin-left: auto;
+    font-size: 0.82rem;
+  }
+  .tag {
+    font-size: 0.7rem;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.05rem 0.5rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .tag.combo {
+    color: var(--warn);
+    border-color: color-mix(in srgb, var(--warn) 60%, transparent);
+  }
+  .tag.page {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  .pagecard {
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.8rem;
+    margin-bottom: 0.6rem;
+    background: var(--panel);
+  }
+  .tiny {
+    font-size: 0.8rem;
+    margin: 0 0 0.2rem;
+  }
+  .warnbox {
+    color: var(--warn);
+    font-size: 0.85rem;
+    margin: 0 0 0.5rem;
+  }
+</style>

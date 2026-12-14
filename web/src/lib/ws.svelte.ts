@@ -5,6 +5,7 @@ import type {
   Config,
   ConnectorState,
   Envelope,
+  PageReport,
   Snapshot,
   SourceEvent,
   TargetAction,
@@ -47,6 +48,10 @@ function summarize(msg: Envelope): TickerEntry | null {
         text: `${d.kind} ${d.id}: ${d.status.state} — ${d.status.detail}`,
       };
     }
+    case "source.page": {
+      const d = msg.data as PageReport;
+      return { ts, kind: "source.page", text: `${d.source} · page → ${d.page}` };
+    }
     default:
       return null;
   }
@@ -60,6 +65,8 @@ class Live {
   connectors = $state<ConnectorState[]>([]);
   ticker = $state<TickerEntry[]>([]);
   update = $state<UpdateStatus | null>(null);
+  /** Most recent source event (live control state for the surface views). */
+  lastEvent = $state<SourceEvent | null>(null);
 
   #socket: WebSocket | null = null;
   #retries = 0;
@@ -136,6 +143,16 @@ class Live {
         this.config = msg.data as Config;
         break;
       }
+      case "source.event": {
+        this.lastEvent = msg.data as SourceEvent;
+        break;
+      }
+      case "source.page": {
+        const d = msg.data as PageReport;
+        const i = this.connectors.findIndex((c) => c.id === d.source && c.kind === "source");
+        if (i >= 0) this.connectors[i] = { ...this.connectors[i], page: d.page, pages: d.pages };
+        break;
+      }
       case "update.available": {
         this.update = msg.data as UpdateStatus;
         break;
@@ -149,6 +166,11 @@ class Live {
 
   connector(id: string): ConnectorState | undefined {
     return this.connectors.find((c) => c.id === id);
+  }
+
+  /** Active virtual page of a source ("" when it declares none). */
+  pageOf(id: string): string {
+    return this.connector(id)?.page ?? "";
   }
 }
 

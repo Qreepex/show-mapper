@@ -125,6 +125,21 @@ func (s *Server) snapshot() Envelope {
 
 func (s *Server) handleClientMessage(env Envelope) {
 	switch env.Type {
+	case "client.page":
+		// Manual page switch from the UI. The conductor also switches pages
+		// from `type: page` bindings; this path only changes the live state
+		// (the configured start page stays the source's first declared page).
+		var m struct {
+			Source string `json:"source"`
+			Page   string `json:"page"`
+		}
+		if err := remarshal(env.Data, &m); err != nil {
+			slog.Debug("client.page: bad payload")
+			return
+		}
+		if err := s.cond.SetPage(m.Source, m.Page); err != nil {
+			slog.Debug("client.page: switch failed", "err", err)
+		}
 	case "client.sim":
 		var m struct {
 			Source  string  `json:"source"`

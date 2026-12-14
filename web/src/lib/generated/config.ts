@@ -142,6 +142,15 @@ export interface SourceConfig {
    */
   profile?: string;
   /**
+   * Pages declares VIRTUAL PAGES of this source instance. This is generic
+   * (every connector type benefits): a binding may be limited to one page
+   * (`binding.page`) and a `type: page` action switches the active page, so
+   * the same physical control does different things per page.
+   * The first entry is the page the source starts on. Empty = no pages
+   * (all bindings always active, exactly as before).
+   */
+  pages?: string[];
+  /**
    * Options holds connector-type-specific settings (decoded by the connector).
    */
   options?: { [key: string]: any};
@@ -175,12 +184,37 @@ export interface Binding {
    */
   holdMs?: number /* int */;
   /**
+   * Threshold turns an ANALOG control into a button when Trigger ==
+   * "threshold": the press edge fires at value >= level, the release edge at
+   * value <= level-hysteresis. Ignored for other triggers.
+   */
+  threshold?: ThresholdConfig;
+  /**
+   * Page limits this binding to one virtual page of its source (see
+   * SourceConfig.Pages). Empty = active on every page (a "global" binding).
+   * A page-specific binding takes precedence over a global one for the same
+   * control and trigger.
+   */
+  page?: string;
+  /**
+   * Requires lists control IDs of the SAME source that must be held down
+   * (pressed, or above threshold) for this binding to fire. This is how
+   * combinations are expressed: "while btn-l1 is held, btn-a does something
+   * else". A binding with requires takes precedence over a plain binding for
+   * the same control/trigger.
+   */
+  requires?: string[];
+  /**
    * Mode: "momentary" (default) or "toggle".
    * - momentary: OnPress on press, OnRelease on release.
    * - toggle:    press toggles internal state; "on" sends OnPress/first value,
    *              "off" sends OnRelease/second value. Also drives pad LEDs.
    */
   mode?: string;
+  /**
+   * Target is the TargetConfig.ID to send to. Not needed for
+   * `action.type: page` (a page switch is local to the source).
+   */
   target: string; // TargetConfig.ID
   action: ActionConfig;
   /**
@@ -188,6 +222,21 @@ export interface Binding {
    * (only effective if the source device has LEDs, e.g. APC mini mk2).
    */
   led?: LEDConfig;
+}
+/**
+ * ThresholdConfig is the analog-to-button conversion of a `threshold` trigger.
+ * Values are normalized 0..1 like core.Event.Value.
+ */
+export interface ThresholdConfig {
+  /**
+   * Level is the normalized axis value at which the press edge fires.
+   */
+  level: number /* float64 */;
+  /**
+   * Hysteresis is the distance below Level at which the release edge fires
+   * (prevents chatter around the threshold). Default: 0.05.
+   */
+  hysteresis?: number /* float64 */;
 }
 /**
  * LEDConfig describes the desired LED look for the "on" state of a toggle.
@@ -233,11 +282,24 @@ export interface ActionConfig {
    * expect integers, see internal/helpers/gma3/README.md.
    */
   valueType?: string;
+  /**
+   * Type "page": switch the active virtual page of the binding's source.
+   * Page selects an absolute page id from SourceConfig.Pages; PageDelta
+   * steps relative to the active page (+1 next, -1 previous, wrapping).
+   * At most one of the two is used.
+   */
+  page?: string;
+  pageDelta?: number /* int */;
 }
 export const TriggerPressed = "pressed";
 export const TriggerReleased = "released";
 export const TriggerHold = "hold";
 export const TriggerValue = "value";
+/**
+ * TriggerThreshold makes an analog control behave like a button
+ * (axis-as-button with hysteresis, see Binding.Threshold).
+ */
+export const TriggerThreshold = "threshold";
 export const ModeMomentary = "momentary";
 export const ModeToggle = "toggle";
 export const ActionCommand = "command";
@@ -248,6 +310,11 @@ export const ActionFader = "fader";
  * (preset id + params), resolved at dispatch time via the preset registry.
  */
 export const ActionTypePreset = "preset";
+/**
+ * ActionPage switches the source's active virtual page. It is handled by
+ * the conductor itself - no target involved.
+ */
+export const ActionPage = "page";
 export const ValueTypeInt = "int";
 export const ValueTypeFloat = "float";
 /**
