@@ -29,9 +29,9 @@ export type TargetAction = ActionReport;
 
 // ---- string-union conveniences (backend uses plain strings) --------------
 
-export type Trigger = "pressed" | "released" | "hold" | "value";
+export type Trigger = "pressed" | "released" | "hold" | "value" | "threshold";
 export type Mode = "momentary" | "toggle";
-export type ActionType = "command" | "value" | "fader" | "preset";
+export type ActionType = "command" | "value" | "fader" | "preset" | "page";
 export type ValueType = "int" | "float";
 
 // ---- /api/meta (backend assembles this from registries; not one Go struct) -
@@ -49,4 +49,12 @@ export interface Meta {
   presets: ActionPreset[];
   templates: BindingTemplate[];
   customProfiles: Record<string, ProfileConfig[]>;
+}
+
+// ---- live page state (WS type "source.page") ------------------------------
+
+export interface PageReport {
+  source: string;
+  page: string;
+  pages: string[];
 }

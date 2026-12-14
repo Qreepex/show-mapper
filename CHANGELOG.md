@@ -7,6 +7,47 @@ minor = features, patch = fixes).
 
 ## [Unreleased]
 
+### Added
+
+- **Game controller source (`gamepad`, Linux evdev)**: any controller the kernel
+  knows — an 8BitDo pad on its 2.4 GHz dongle, an Xbox/DualSense pad, a flight
+  stick or a pedal set — as a full event source. Pure Go (no CGO, no vendor
+  driver): buttons (`btn-a`, `btn-lb`, `btn-up`…), sticks and triggers as
+  normalized axes (`axis-lx`, `axis-rt`…), d-pad hats decoded into four
+  buttons, and a capability-derived inventory per device. New `show-mapper
+  gamepad list|monitor` helpers, `GET /api/sources/gamepad/inspect`
+  detection, and a live input view on the Surface tab. See
+  [internal/sources/gamepad/README.md](internal/sources/gamepad/README.md).
+- **Axis as a button (`trigger: threshold`)**: an analog control fires a press
+  edge at `threshold.level` and a release edge at `level - hysteresis`, so
+  triggers/sticks can drive key-style actions without chatter. Generic — works
+  for MIDI faders and encoders too.
+- **Virtual pages per source** (generic, any connector type): declare
+  `pages: [main, fx, …]`, limit bindings with `page:`, and switch pages with
+  the conductor-local `type: page` action (`page` / `pageDelta`, wrapping).
+  Page-specific bindings shadow global ones; the active page streams over the
+  WebSocket (`source.page`) and can be switched from the UI (`client.page`).
+  New page bar in Mappings/Sources/Surface.
+- **Control combinations (`requires`)**: a binding can require other controls
+  of the same source to be held (digital buttons or axes above threshold), so
+  “press A alone” and “hold LB then press A” do different things. Conditional
+  bindings take precedence over the plain one when their conditions are met.
+
+### Changed
+
+- Mappings editor reworked for large surfaces: per-source page overview with
+  live page, source/page filters, “broken bindings only” filter, summary
+  counters, analog/filter-aware trigger lists, and inline threshold/requires/
+  page-action editors.
+- Sources editor gained device detection (MIDI + gamepad) and per-source page
+  management; the Surface tab now shows connected controllers live.
+
+### Docs
+
+- New `internal/sources/gamepad/README.md` (setup, controls, threshold, pages,
+  combinations, recipes, troubleshooting); architecture/protocols/README and
+  both example configs updated.
+
 ## [0.1.0] - 2026-12-03
 
 Board coverage for a second controller family, one-click mappings for a whole

@@ -76,3 +76,26 @@ export function controlsFor(
   if (profiles.length === 1) return fromControls(profiles[0].controls ?? []);
   return [];
 }
+
+/**
+ * Triggers offered for a control of the given kind. Analog controls (axes,
+ * triggers, sticks, knobs) additionally support `value` (fader) and
+ * `threshold` (axis as button). An unknown/empty kind keeps every trigger
+ * available, so a raw control ID typed by hand is never blocked.
+ */
+export function triggersForKind(
+  all: string[],
+  kind: string,
+): { value: string; label: string }[] {
+  const labels: Record<string, string> = {
+    pressed: "pressed",
+    released: "released",
+    hold: "hold",
+    value: "value (fader)",
+    threshold: "threshold (axis as button)",
+  };
+  const analog = kind === "encoder" || kind === "fader" || kind === "";
+  return all
+    .filter((t) => analog || (t !== "value" && t !== "threshold"))
+    .map((t) => ({ value: t, label: labels[t] ?? t }));
+}

@@ -29,6 +29,21 @@ export interface SnapshotConn {
   type: string;
   status: Status;
   controls?: Control[]; // sources only
+  /**
+   * Page is the active virtual page of a source (empty when it has none),
+   * Pages the declared page list in order.
+   */
+  page?: string;
+  pages?: string[];
+}
+/**
+ * PageReport is broadcast as "source.page" whenever a source's active virtual
+ * page changes, so the UI can show the live page without extra polling.
+ */
+export interface PageReport {
+  source: string;
+  page: string;
+  pages: string[];
 }
 /**
  * ActionReport is broadcast as "target.action" after each dispatch.
