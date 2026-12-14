@@ -54,6 +54,16 @@ func describeList(devices []DeviceInfo) string {
 	return strings.Join(names, ", ")
 }
 
+// controlIDs lists the ids of a control inventory (used by /api/... inspect
+// payloads and the UI).
+func controlIDs(list []core.Control) []string {
+	out := make([]string, 0, len(list))
+	for _, c := range list {
+		out = append(out, c.ID)
+	}
+	return out
+}
+
 // countKinds splits a control inventory into button and axis counts.
 func countKinds(controls []core.Control) (buttons, axes int) {
 	for _, c := range controls {

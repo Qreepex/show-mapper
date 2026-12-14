@@ -175,11 +175,3 @@ func TestOnEventIgnoresNonInput(t *testing.T) {
 		t.Errorf("sync events must be ignored, got %d queued", len(s.events))
 	}
 }
-
-func controlIDs(list []core.Control) []string {
-	out := make([]string, 0, len(list))
-	for _, c := range list {
-		out = append(out, c.ID)
-	}
-	return out
-}

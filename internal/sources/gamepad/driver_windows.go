@@ -202,14 +202,6 @@ func xinputControls() []core.Control {
 	return ControlsFromCaps(keys, []uint16{absX, absY, absRX, absRY, absZ, absRZ})
 }
 
-func controlIDs(list []core.Control) []string {
-	out := make([]string, 0, len(list))
-	for _, c := range list {
-		out = append(out, c.ID)
-	}
-	return out
-}
-
 // --- open connection --------------------------------------------------------
 
 type xinputConn struct {
