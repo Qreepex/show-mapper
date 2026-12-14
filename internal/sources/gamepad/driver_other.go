@@ -1,9 +1,8 @@
-//go:build !linux
+//go:build !linux && !windows && !darwin
 
 package gamepad
 
-// NewHW fails permanently in non-Linux builds: this connector reads Linux
-// evdev devices. The stub keeps `go build`, `go test` and the web UI working
-// everywhere (Windows/macOS support is a separate backend behind the same HW
-// interface).
+// NewHW fails permanently on platforms without a backend. It keeps
+// `go build`/`go test` working everywhere (BSDs, WASM, ...); Linux, Windows and
+// macOS each have a real backend behind the same HW interface.
 func NewHW() (HW, error) { return nil, ErrUnsupported }

@@ -9,7 +9,12 @@ import (
 
 // ErrUnsupported is returned by NewHW on platforms without a Linux evdev
 // backend (Windows/macOS). It is permanent: retrying cannot succeed.
-var ErrUnsupported = errors.New("the gamepad connector currently supports Linux evdev only (Windows/macOS support is planned) — use the virtual Surface for development meanwhile")
+var ErrUnsupported = errors.New("no game controller backend available on this platform — Linux (evdev), Windows (XInput) and macOS (IOKit) are supported; release binaries include the backend")
+
+// PermanentNoCGO reports the CGO-less macOS case (IOKit needs CGO).
+func PermanentNoCGO() error {
+	return errors.New("the gamepad connector needs CGO on macOS (IOKit). A CGO_ENABLED=0 build has no controller support - use a release binary or build with CGO_ENABLED=1")
+}
 
 // RawEvent is one decoded device event (Type/Code/Value plus the axis range for
 // analog axes). Exported so the `gamepad monitor` helper can render it.

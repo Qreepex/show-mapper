@@ -1,32 +1,36 @@
 // Package gamepad implements a game-controller source connector: it reads any
-// Linux joystick/gamepad (evdev + joydev), e.g. an 8BitDo pad connected via its
-// 2.4 GHz USB dongle, and maps its buttons and analog axes onto core.Events.
+// attached controller - an 8BitDo pad on its 2.4 GHz dongle, an Xbox or
+// DualSense pad, a flight stick, a pedal set - and maps its buttons and analog
+// axes onto core.Events.
 //
-// Why a separate connector with no CGO: the Linux kernel already turns every
-// HID gamepad into a generic evdev device (`/dev/input/eventN`, plus a legacy
-// `/dev/input/jsN` node). Reading those needs no vendor driver and no C++
-// toolchain, so this module works in every build - exactly like the MIDI
-// connector's non-CGO stub, only here the "stub" is the real thing on Linux.
+// One connector, three platform backends behind the HW interface (selected by
+// build constraints, so a platform build only carries its own code):
+//
+//   - driver_linux.go    evdev (/dev/input/eventN): pure Go, no CGO.
+//   - driver_windows.go  XInput, dynamically loaded from xinput1_4.dll
+//     (no CGO, no import library, works on Win8+).
+//   - driver_darwin.go   IOKit HIDManager via CGO (no header install needed:
+//     the framework is part of the SDK).
+//
+// Only the build is platform-specific; everything else - control IDs, axis
+// normalization, detection/matching, config handling - is shared and identical
+// on all platforms, so a config moves between machines unchanged.
 //
 // Design notes:
 //   - Axes are published as normalized 0..1 EventValue events, so they work as
 //     faders AND, with `trigger: threshold`, as buttons (see the config docs).
-//   - Buttons are pressed/released events. Hat/d-pad is decoded into four
-//     button-like controls (up/down/left/right).
-//   - Triggers (LT/RT on 8BitDo/Xbox pads) are axes on evdev but buttons in
-//     practice: they are published as axes too, so both mapping styles work.
-//   - The profile is an auto-generated inventory from the device's capability
-//     bits, so no per-device profile is needed. Users can still give controls
-//     nicer labels; the IDs are stable (btn-a, axis-lx, ...).
+//   - Buttons are pressed/released events. D-pads are decoded into four
+//     button-like controls (up/down/left/right) on every platform.
+//   - Control IDs are stable and readable (btn-a, axis-lx, btn-up, ...), and
+//     follow the Xbox layout labels most pads are printed with.
 //
-// See docs/gamepads.md for device setup and mapping recipes.
+// See internal/sources/gamepad/README.md for setup and mapping recipes.
 package gamepad
 
 import (
 	"context"
 	"fmt"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/Qreepex/show-mapper/internal/config"
@@ -35,19 +39,19 @@ import (
 
 func init() {
 	core.RegisterSource("gamepad", core.TypeInfo{
-		Name: "Game controller / gamepad (Linux evdev; 8BitDo, Xbox, ...)",
+		Name: "Game controller / gamepad (8BitDo, Xbox, DualSense; evdev/XInput/IOKit)",
 		Options: []core.FieldSpec{
 			{
 				Name:  "device",
 				Label: "Device name",
 				Type:  "text",
-				Help:  "Case-insensitive substring of the kernel device name, e.g. \"8BitDo\" or \"Ultimate 2C\". Leave empty to take the first controller found. List with GET /api/sources/gamepad/inspect or `show-mapper gamepad list`.",
+				Help:  "Case-insensitive substring of the device name, e.g. \"8BitDo\" or \"Ultimate 2C\". Leave empty to take the first controller found. List with GET /api/sources/gamepad/inspect or `show-mapper gamepad list`.",
 			},
 			{
 				Name:  "path",
-				Label: "Event device path",
+				Label: "Device path / slot",
 				Type:  "text",
-				Help:  "Exact evdev node, e.g. /dev/input/event7. Overrides the name match. Inspect lists the paths.",
+				Help:  "Exact device identifier: an evdev node (/dev/input/event7) on Linux or a controller slot (e.g. xinput-0) on Windows. Overrides the name match.",
 			},
 			{
 				Name:    "axisRange",
@@ -62,7 +66,7 @@ func init() {
 	core.RegisterInspector("gamepad", InspectDevices)
 }
 
-// Source is a connector instance bound to one evdev device.
+// Source is a connector instance bound to one controller.
 type Source struct {
 	id      string
 	hw      HW
@@ -146,15 +150,7 @@ func (s *Source) Connect(_ context.Context) error {
 
 	// Count by control family, not by Kind: sticks are exposed as `encoder`
 	// (continuous) while triggers are `fader`, but both are axes.
-	buttons := 0
-	axes := 0
-	for _, c := range ctrls {
-		if strings.HasPrefix(c.ID, "axis-") {
-			axes++
-		} else {
-			buttons++
-		}
-	}
+	buttons, axes := countKinds(ctrls)
 	s.setStatus(core.Status{
 		State:  core.StateConnected,
 		Detail: fmt.Sprintf("%s (%s) — %d buttons, %d axes", conn.Name(), conn.Path(), buttons, axes),
@@ -246,41 +242,58 @@ func (s *Source) onEvent(ev RawEvent) {
 	}
 }
 
-// normalizeLocked maps a raw axis value to 0..1 based on the configured mode,
-// learning about the axis on the fly in `auto` mode.
+// normalizeLocked maps a raw axis value to 0..1 based on the configured mode.
 //
-// The trick with `auto`: a trigger rests at its minimum (one-sided), while a
-// stick rests in the middle. We can only tell them apart once we have seen the
-// low end, so until then a value is mapped with the raw min/max range, which
-// is correct for both directions of a stick and for a trigger.
+// Device axes rest in one of two places, and both map correctly with the
+// default linear rule:
+//
+//   - triggers rest at their minimum (0..255, rest 0) -> 0%,
+//   - sticks rest in the middle (-32768..32767, rest 0) -> 50%.
+//
+// `centred` is for the awkward case: an axis whose rest position is neither
+// the minimum nor the midpoint of the reported range (older DirectInput
+// sticks, some IOKit pads report 0..255 with rest 128 but a dead zone that
+// shifts the usable middle). It re-centres on the observed rest value, so
+// "stick untouched" is always exactly 50%.
 func (s *Source) normalizeLocked(st *axisState, ev RawEvent) float64 {
 	min, max := ev.Min, ev.Max
 	if max <= min {
 		return 0
 	}
 	st.min, st.max = min, max
-	if ev.Value <= min+int32((max-min)/8) {
-		st.seenLow = true
-	}
-	if ev.Value >= max-int32((max-min)/8) {
-		st.seenHigh = true
-	}
-	rest := min + (max-min)/2
-	atRest := absInt(ev.Value-rest) <= int32((max-min)/20)
+
+	// Learn where this axis rests: near a range end = one-sided (trigger),
+	// near the middle = centred (stick). Only used by the `centred` mode.
+	span := max - min
+	rest := min + span/2
+	atRest := absInt(ev.Value-rest) <= span/20
 	if atRest {
 		st.hasCentre = true
+		rest = ev.Value
+	}
+	if ev.Value <= min+span/8 {
+		st.seenLow = true
+		rest = min
+	}
+	if ev.Value >= max-span/8 {
+		st.seenHigh = true
 	}
 
-	switch s.axisFmt {
-	case "absolute":
-		return clamp01(float64(ev.Value-min) / float64(max-min))
-	case "centred":
-		return clamp01(float64(ev.Value-min) / float64(max-min))
+	if s.axisFmt == "centred" {
+		// Map the learned rest point to 50% and scale by the reach on either
+		// side, so an off-centre rest still yields a usable full travel.
+		up := float64(max - rest)
+		down := float64(rest - min)
+		if up <= 0 || down <= 0 {
+			return clamp01(float64(ev.Value-min) / float64(span))
+		}
+		if ev.Value >= rest {
+			return clamp01(0.5 + 0.5*(float64(ev.Value-rest)/up))
+		}
+		return clamp01(0.5 - 0.5*(float64(rest-ev.Value)/down))
 	}
-	// auto: a centred axis (stick) is reported as-is: 0..1 across its travel.
-	// This is the range users expect for a fader, and a rest position of 0.5
-	// pairs naturally with `trigger: threshold`.
-	return clamp01(float64(ev.Value-min) / float64(max-min))
+	// auto (default) and "absolute": linear across the reported range.
+	return clamp01(float64(ev.Value-min) / float64(span))
 }
 
 // SetControlFeedback implements core.FeedbackSink as a no-op: gamepads have no
@@ -415,7 +428,7 @@ func Profiles() []core.ProfileSummary {
 		ID:       "generic-gamepad",
 		Name:     "Generic game controller (Xbox/8BitDo layout; auto-detected at connect)",
 		LED:      "none",
-		Match:    []string{"gamepad", "8bitdo", "xbox", "controller", "ultimate"},
+		Match:    []string{"gamepad", "8bitdo", "xbox", "controller", "ultimate", "dualsense", "dualshock"},
 		Controls: standardControls(),
 	}}
 }

@@ -2,12 +2,50 @@
 
 ## Why CGO (and what that means)
 
-Real device I/O uses RtMidi (C++) → Go needs **CGO** (`CGO_ENABLED=1` plus a
-C/C++ toolchain). Consequence: **we do not cross-compile releases** - CI
+Real MIDI device I/O uses RtMidi (C++) → Go needs **CGO** (`CGO_ENABLED=1`
+plus a C/C++ toolchain). Consequence: **we do not cross-compile releases** - CI
 builds each platform natively on its own runner. For day-to-day dev and all
 unit tests, `CGO_ENABLED=0` compiles the whole app with a stub MIDI driver
 (status shows a clear error instead of hardware access), so frontend/API work
 never needs a toolchain.
+
+Connectors that need **no** CGO on at least one platform are built pure Go, so
+they work in every build:
+
+| Connector | linux | windows | darwin |
+| --- | --- | --- | --- |
+| `midi` | CGO (ALSA/RtMidi) | CGO (WinMM/RtMidi) | CGO (CoreMIDI/RtMidi) |
+| `gamepad` | pure Go (evdev) | pure Go (XInput, loaded from the system DLL) | **CGO** (IOKit HID) |
+| `sim` (virtual) | pure Go | pure Go | pure Go |
+
+### Per-platform code inclusion
+
+Platform-specific code is separated by **build constraints**, so a build only
+carries what its platform needs (no unused backends, no dead code, smallest
+binary):
+
+```
+internal/sources/gamepad/
+  gamepad.go, detect.go, codes.go, hid_usage.go   shared (all platforms)
+  driver_linux.go                 //go:build linux
+  driver_windows.go               //go:build windows
+  driver_darwin.go                //go:build darwin && cgo
+  driver_darwin_nocgo.go          //go:build darwin && !cgo
+  driver_other.go                 //go:build !linux && !windows && !darwin
+```
+
+`make verify-platforms` prints the backend each OS actually compiles, and CI
+fails if a foreign backend sneaks into a platform build:
+
+```
+linux          backends: driver_linux.go
+windows        backends: driver_windows.go
+darwin         backends: driver_darwin_nocgo.go   # +cgo: driver_darwin.go
+```
+
+`make matrix` cross-compiles every release target with CGO off and is part of
+CI, so a platform-specific compile break is caught on every PR - not first at
+release time.
 
 ## Build prerequisites per OS
 

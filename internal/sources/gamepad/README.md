@@ -1,39 +1,54 @@
 # Game controllers as control surfaces
 
-Any Linux game controller works as a show-mapper source: an 8BitDo pad on its
-2.4 GHz USB dongle, an Xbox controller, a DualSense, a flight stick, a racing
-pedal set — if the kernel turns it into an input device, show-mapper can read
-it. No vendor driver, no C/C++ toolchain, no CGO.
+Any game controller works as a show-mapper source: an 8BitDo pad on its 2.4 GHz
+USB dongle, an Xbox controller, a DualSense, a flight stick, a racing pedal set.
+`internal/sources/gamepad` has one connector with a native backend per platform
+behind a single `HW` interface, so **control IDs and configs are identical on
+Linux, Windows and macOS** - a show config moves between machines unchanged.
 
-`internal/sources/gamepad` reads **evdev** (`/dev/input/eventN`), the same
-interface every game and tool uses on Linux. Everything is pure Go: the ioctls
-that describe a device and the event read loop go through `syscall` directly,
-so `make build-nocgo` works and the CI matrix stays green.
+| Platform | Backend | CGO? | Notes |
+| --- | --- | --- | --- |
+| Linux | **evdev** (`/dev/input/eventN`) | no | any pad the kernel knows; pure Go ioctls |
+| Windows | **XInput** (`xinput1_4.dll`, loaded at runtime) | no | Xbox-compatible pads incl. 8BitDo in XInput mode, 4 slots |
+| macOS | **IOKit HID** (`IOHIDManager`) | **yes** | needs Input Monitoring permission; frontmost-app caveat |
+
+Only the build is platform-specific (see `docs/releasing.md` §Per-platform code
+inclusion); matching, normalization, control IDs and the whole config surface
+are shared, so behaviour does not drift between platforms.
 
 ---
 
-## 1. Why evdev (and not hidraw)
+## 1. How each backend sees a controller
 
-A 2.4 GHz dongle in its idle state often enumerates as a vendor-defined HID
-device with no gamepad collection — that is what `2dc8:301c` ("8BitDo IDLE")
-looks like while the pad is asleep. Once the pad wakes and pairs, the kernel
-picks the correct driver and publishes a normal input device.
+**Linux / evdev.** The kernel turns every HID gamepad into a generic input
+device. A 2.4 GHz dongle in its idle state often enumerates as a vendor-defined
+HID device with no gamepad collection - that is what `2dc8:301c` ("8BitDo
+IDLE") looks like while the pad is asleep. Once it wakes, the kernel publishes
+a normal input device and the connector reads it with pure Go ioctls (no CGO,
+no vendor driver). d-pad hats, triggers and sticks arrive in one uniform stream.
 
-Reading **evdev** instead of raw HID means:
+**Windows / XInput.** XInput is what games use, gives 4 pads with 2 sticks, 2
+triggers, 14 buttons and a d-pad, and needs no CGO: the functions are resolved
+from `xinput1_4.dll` with `syscall.NewLazyDLL` (falling back to 1.3 / 9.1.0).
+XInput is state-based, so the backend polls (~250 Hz) and emits only changes.
+It cannot see HID devices that are not XInput (some flight sticks and wheels);
+Raw Input for those is a future addition behind the same `HW` interface.
 
-- no per-model report parsing (SDL, Steam and the kernel already did that),
-- correct button/axis mapping for every pad the kernel knows,
-- no CGO, so the pure-Go build and the test matrix keep working,
-- d-pad hats, triggers and sticks all arrive in one uniform event stream.
-
-The trade-off: the connector is Linux-only today. Windows/macOS need a
-different backend behind the same `HW` interface (planned).
+**macOS / IOKit.** One `IOHIDManager` is created, opened and scheduled on its
+own C thread; the IOKit callback only copies `(usagePage, usage, value)` into a
+small ring buffer that Go drains. That keeps the C->Go boundary trivial (no Go
+calls from the IOKit thread). macOS only delivers HID input to the **frontmost
+application** unless the process has Input Monitoring permission
+(System Settings > Privacy & Security > Input Monitoring), so with the web UI in
+a browser the pad drives show-mapper while that window/tab is focused.
 
 ---
 
 ## 2. Setup
 
 ### Prerequisites
+
+**Linux**
 
 1. **Kernel joydev/evdev** (default on every distro).
 2. Your user must be able to read `/dev/input/event*`. The reliable way is the
@@ -46,16 +61,28 @@ different backend behind the same `HW` interface (planned).
 
    Verify: `ls -l /dev/input/event*` shows `input` as group owner.
 
+**Windows**
+
+Nothing to install: XInput ships with Windows 8+. Put the pad in **XInput mode**
+(8BitDo pads: hold **X** + Start, or the mode switch on the back - labelled
+X / D / S). In DirectInput ("D") mode the pad does not appear in XInput.
+
+**macOS**
+
+Grant show-mapper Input Monitoring under System Settings > Privacy & Security >
+Input Monitoring (and keep the show-mapper window focused while playing, see
+§1). Release builds are compiled with CGO for this backend.
+
 ### Wake the controller first
 
 A wireless pad sleeps aggressively. **Press a button before starting or
 inspecting** — otherwise the dongle reports no gamepad and the connector says
 `no controller found`.
 
-### Verify
+### Verify (all platforms)
 
 ```bash
-show-mapper gamepad list      # what the kernel exposes right now
+show-mapper gamepad list      # what the OS exposes right now
 show-mapper gamepad monitor   # decoded events, one line per change
 ```
 
@@ -264,7 +291,10 @@ Rules:
 | Symptom | Cause / fix |
 | --- | --- |
 | `no controller found` | The pad is asleep. Press a button, then save/reload (connectors reconnect every 5 s). |
-| `permission denied opening /dev/input/eventN` | Add the `input` group (§2), then start a new session. |
+| **Windows:** pad not listed | It is in DirectInput ("D") mode. Switch it to **XInput** (8BitDo: hold X + Start). Windows only maps XInput pads. |
+| **macOS:** listed but no input | Input Monitoring permission is missing, or the show-mapper window/tab is not focused (§1). |
+| **macOS:** `needs CGO` error | You built with `CGO_ENABLED=0`. Use a release binary or `make build`. |
+| `permission denied opening /dev/input/eventN` | Linux: add the `input` group (§2), then start a new session. |
 | Nothing on the Dashboard ticker | Try `show-mapper gamepad monitor` — if it is silent there too, the kernel sees no input (wrong device, or another process grabbed it exclusively). |
 | Some buttons do nothing | Extra paddles/back buttons may be firmware features that send no evdev event. Check `gamepad monitor` while pressing them. |
 | Axis sits at 50% at rest | Normal for a centred stick. Use `trigger: threshold` if you want it to behave like a button. |
@@ -284,15 +314,26 @@ import the module the same way the `midi` helpers do, so drop them (or the
 
 ## 10. Internals
 
-- `gamepad.go` — connector: config → controls, raw events → `core.Event`,
-  axis normalization.
-- `driver_linux.go` — evdev backend: enumeration via capability ioctls, a
-  non-blocking event read loop driven by `select(2)`.
-- `driver_other.go` — stub for non-Linux builds (permanent error, no retry).
-- `codes.go` — evdev codes → stable control IDs/labels.
+| File | Role |
+| --- | --- |
+| `gamepad.go` | connector: config → controls, raw events → `core.Event`, axis normalization, `SetControlFeedback` |
+| `detect.go` | shared device matching (`device` substring / exact `path`) + error messages, identical on every platform |
+| `codes.go` | evdev codes → control IDs/labels (the canonical ID vocabulary) |
+| `hid_usage.go` | HID usage decoding (`decodeHID`, hat → d-pad) shared by HID backends; unit-tested as *the* cross-platform ID contract |
+| `driver.go` | the `HW`/`Conn`/`RawEvent` interfaces every backend implements |
+| `driver_linux.go` | evdev: capability ioctls, `O_NONBLOCK` + `select(2)` read loop |
+| `driver_windows.go` | XInput: lazy DLL load, state polling + diffing |
+| `driver_darwin.go` | IOKit: C run-loop thread + ring buffer, Go drains and decodes |
+| `driver_darwin_nocgo.go` | darwin without CGO: permanent error |
+| `driver_other.go` | other OSes: permanent error |
 
-Two file handles are used per device on purpose: a short-lived `os.File` for the
-ioctls that describe the device, and a separate `O_NONBLOCK` descriptor for the
-event stream. `os.File.Fd()` flips a descriptor into blocking mode, which would
-make it unpollable and hang `Close()`; the long-lived stream therefore never
-goes through it.
+Two file handles are used per Linux device on purpose: a short-lived `os.File`
+for the ioctls that describe the device, and a separate `O_NONBLOCK` descriptor
+for the event stream. `os.File.Fd()` flips a descriptor into blocking mode,
+which would make it unpollable and hang `Close()`; the long-lived stream
+therefore never goes through it.
+
+**Control-ID contract.** `hid_usage_test.go` asserts that the HID usage mapping
+(macOS/Windows) and the evdev mapping (Linux) produce the *same* IDs for the
+same physical buttons and axes. That test is what keeps a config portable; keep
+it green when adding controls.
