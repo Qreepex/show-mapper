@@ -9,14 +9,17 @@ minor = features, patch = fixes).
 
 ### Added
 
-- **Game controller source (`gamepad`, Linux evdev)**: any controller the kernel
-  knows — an 8BitDo pad on its 2.4 GHz dongle, an Xbox/DualSense pad, a flight
-  stick or a pedal set — as a full event source. Pure Go (no CGO, no vendor
-  driver): buttons (`btn-a`, `btn-lb`, `btn-up`…), sticks and triggers as
-  normalized axes (`axis-lx`, `axis-rt`…), d-pad hats decoded into four
-  buttons, and a capability-derived inventory per device. New `show-mapper
-  gamepad list|monitor` helpers, `GET /api/sources/gamepad/inspect`
-  detection, and a live input view on the Surface tab. See
+- **Game controller source (`gamepad`) on Linux, Windows and macOS**: any
+  controller — an 8BitDo pad on its 2.4 GHz dongle, an Xbox/DualSense pad, a
+  flight stick or a pedal set — as a full event source. One connector, native
+  backends per platform: **evdev** (Linux, pure Go), **XInput** (Windows, pure
+  Go via runtime DLL loading) and **IOKit HID** (macOS, CGO). Buttons
+  (`btn-a`, `btn-lb`, `btn-up`…), sticks and triggers as normalized axes
+  (`axis-lx`, `axis-rt`…), d-pads decoded into four buttons, and a
+  capability-derived inventory per device. `show-mapper gamepad list|monitor`,
+  `GET /api/sources/gamepad/inspect` detection, and a live input view on the
+  Surface tab. Control IDs are identical on every platform, so a config moves
+  between machines unchanged. See
   [internal/sources/gamepad/README.md](internal/sources/gamepad/README.md).
 - **Axis as a button (`trigger: threshold`)**: an analog control fires a press
   edge at `threshold.level` and a release edge at `level - hysteresis`, so
@@ -41,6 +44,17 @@ minor = features, patch = fixes).
   page-action editors.
 - Sources editor gained device detection (MIDI + gamepad) and per-source page
   management; the Surface tab now shows connected controllers live.
+- Builds are now platform-split: platform-specific code lives behind build
+  constraints, so each OS binary carries only its own gamepad backend (and
+  macOS only when built with CGO, which release builds are). New
+  `make matrix` / `make verify-platforms`, and CI builds every release target
+  on each PR plus a CGO-enabled Linux build.
+
+### Fixed
+
+- Gamepad face buttons follow the physical layout: `btn-y` is the top button
+  and `btn-x` the left one (Xbox labelling). The evdev table had them swapped,
+  which also made the macOS/Windows IDs disagree with Linux.
 
 ### Docs
 

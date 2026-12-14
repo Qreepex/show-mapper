@@ -252,10 +252,15 @@ func (c *evdevConn) Close() error {
 }
 
 func (evdevHW) Open(req OpenRequest, onEvent func(RawEvent)) (Conn, error) {
-	chosen, err := pickDevice(req)
+	devices, err := evdevHW{}.Devices()
 	if err != nil {
 		return nil, err
 	}
+	target, err := pickDevice(req, devices)
+	if err != nil {
+		return nil, err
+	}
+	chosen := target.Path
 
 	// Probe handle: ioctls only.
 	f, err := os.Open(chosen)
@@ -305,38 +310,6 @@ func (evdevHW) Open(req OpenRequest, onEvent func(RawEvent)) (Conn, error) {
 
 	go conn.readLoop(onEvent)
 	return conn, nil
-}
-
-// pickDevice resolves the OpenRequest to a concrete evdev path.
-func pickDevice(req OpenRequest) (string, error) {
-	if req.Path != "" {
-		return req.Path, nil
-	}
-	devices, err := evdevHW{}.Devices()
-	if err != nil {
-		return "", err
-	}
-	needle := strings.ToLower(req.Name)
-	for _, d := range devices {
-		if needle == "" || strings.Contains(strings.ToLower(d.Name), needle) {
-			return d.Path, nil
-		}
-	}
-	if needle != "" {
-		return "", fmt.Errorf("no controller matching %q (found: %s)", req.Name, describeList(devices))
-	}
-	return "", errors.New("no controller found - connect one and check `show-mapper gamepad list`")
-}
-
-func describeList(list []DeviceInfo) string {
-	if len(list) == 0 {
-		return "none"
-	}
-	names := make([]string, 0, len(list))
-	for _, d := range list {
-		names = append(names, fmt.Sprintf("%q (%s)", d.Name, d.Path))
-	}
-	return strings.Join(names, ", ")
 }
 
 var eventSize = int(unsafe.Sizeof(inputEvent{}))

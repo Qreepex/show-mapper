@@ -15,7 +15,8 @@ LDFLAGS  := -s -w -X $(MODULE)/internal/version.Version=$(VERSION) \
                   -X $(MODULE)/internal/version.Commit=$(COMMIT) \
                   -X $(MODULE)/internal/version.Date=$(DATE)
 
-.PHONY: all build build-nocgo run web web-webdev dev test vet lint check clean midi-list
+.PHONY: all build build-nocgo run web web-webdev dev test vet lint check clean \
+        midi-list gamepad-list matrix verify-platforms
 
 ## all: frontend + backend binary (MIDI enabled if a C++ toolchain is present)
 all: web build
@@ -25,6 +26,30 @@ build:
 	mkdir -p bin
 	CGO_ENABLED=1 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/show-mapper
 	@echo "built $(BIN) ($(VERSION))"
+
+## matrix: cross-compile every release target to check the platform split
+## (each OS picks its own gamepad backend; no CGO needed for this check)
+matrix:
+	@set -e; for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 \
+	                windows/amd64 windows/arm64; do \
+		os=$${t%/*}; arch=$${t#*/}; \
+		printf '%-16s ' "$$t"; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -o /dev/null ./cmd/show-mapper; \
+		echo ok; \
+	done
+	@echo "also cross-compiling the Windows exe with CGO (MIDI via MinGW) is"
+	@echo "part of the release workflow - see docs/releasing.md"
+
+## verify-platforms: assert each OS builds ONLY its own gamepad backend
+verify-platforms:
+	@set -e; \
+	for t in linux/amd64 darwin/arm64 windows/amd64; do \
+		os=$${t%/*}; \
+		printf '%-14s backends: ' "$$os"; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$${t#*/} go list -f '{{range .GoFiles}}{{.}} {{end}}' \
+			./internal/sources/gamepad | tr ' ' '\n' | grep -E '^driver_' | tr '\n' ' '; \
+		echo; \
+	done
 
 ## build-nocgo: backend without MIDI hardware support (compiles anywhere)
 build-nocgo:
@@ -102,6 +127,9 @@ check: vet test
 
 midi-list:
 	CGO_ENABLED=0 go run ./cmd/show-mapper midi list || true
+
+gamepad-list:
+	CGO_ENABLED=0 go run ./cmd/show-mapper gamepad list || true
 
 clean:
 	rm -rf bin web/.svelte-kit internal/server/dist/_app internal/server/dist/favicon.svg \

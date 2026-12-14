@@ -33,6 +33,54 @@ jobs:
       - name: smoke — binary boots (catches init() panics e.g. duplicate registry)
         run: go run ./cmd/show-mapper version
 
+  platforms:
+    name: cross-platform build matrix (CGO off)
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.24.x"
+          cache: true
+      - name: Build every release target
+        run: make matrix
+      - name: Each OS carries only its own gamepad backend
+        run: make verify-platforms
+      - name: Assert the platform split (no foreign backends compiled)
+        shell: bash
+        run: |
+          set -euo pipefail
+          fail=0
+          check() { # goos  forbidden-file  expected-file
+            files=$(GOOS=$1 go list -f '{{range .GoFiles}}{{.}} {{end}}' ./internal/sources/gamepad)
+            if ! echo "$files" | grep -q "$3"; then
+              echo "::$1 is missing $3"; fail=1
+            fi
+            if echo "$files" | grep -q "$2"; then
+              echo "::$1 must not include $2"; fail=1
+            fi
+          }
+          check linux   driver_windows.go driver_linux.go
+          check windows driver_linux.go   driver_windows.go
+          check darwin  driver_linux.go   driver_darwin_nocgo.go
+          exit $fail
+
+  cgo-linux:
+    name: linux build with CGO (real MIDI driver compiles)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.24.x"
+          cache: true
+      - name: ALSA headers for RtMidi
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - run: CGO_ENABLED=1 go build ./...
+      - run: CGO_ENABLED=1 go vet ./...
+
   lint:
     name: golangci-lint
     runs-on: ubuntu-latest
