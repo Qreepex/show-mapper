@@ -1,4 +1,4 @@
-// Realtime state built on Svelte 5 runes — a class holding $state mirrors of
+// Realtime state built on Svelte 5 runes - a class holding $state mirrors of
 // the backend's WebSocket stream. No stores (project rule: runes only).
 // All wire types come from backend-generated types (see ./types).
 import type {
@@ -45,7 +45,7 @@ function summarize(msg: Envelope): TickerEntry | null {
       return {
         ts,
         kind: "connector.status",
-        text: `${d.kind} ${d.id}: ${d.status.state} — ${d.status.detail}`,
+        text: `${d.kind} ${d.id}: ${d.status.state} - ${d.status.detail}`,
       };
     }
     case "source.page": {

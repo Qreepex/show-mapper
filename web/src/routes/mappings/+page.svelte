@@ -1,30 +1,38 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { api } from "$lib/api";
+  import {
+    controlsFor as resolveControls,
+    triggersForKind,
+  } from "$lib/controls";
   import { ConfigDraft } from "$lib/draft.svelte";
-  import type { ActionPreset, ActionType, Binding, Mode, Trigger } from "$lib/types";
   import { LED_COLORS, LED_MODES } from "$lib/options";
-  import Card from "$lib/ui/Card.svelte";
-  import PageHeader from "$lib/ui/PageHeader.svelte";
+  import type {
+    ActionPreset,
+    ActionType,
+    Binding,
+    Mode,
+    Trigger,
+  } from "$lib/types";
+  import BulkAssign from "$lib/ui/BulkAssign.svelte";
   import Button from "$lib/ui/Button.svelte";
-  import LinkButton from "$lib/ui/LinkButton.svelte";
-  import ImportButton from "$lib/ui/ImportButton.svelte";
-  import SaveBar from "$lib/ui/SaveBar.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import TextInput from "$lib/ui/TextInput.svelte";
-  import NumberInput from "$lib/ui/NumberInput.svelte";
-  import SelectInput from "$lib/ui/SelectInput.svelte";
+  import Card from "$lib/ui/Card.svelte";
   import CheckboxInput from "$lib/ui/CheckboxInput.svelte";
   import EmptyState from "$lib/ui/EmptyState.svelte";
-  import BulkAssign from "$lib/ui/BulkAssign.svelte";
-  import PreconfiguredMappings from "$lib/ui/PreconfiguredMappings.svelte";
-  import WarningBanner from "$lib/ui/WarningBanner.svelte";
-  import PageBar from "$lib/ui/PageBar.svelte";
-  import RequiresEditor from "$lib/ui/RequiresEditor.svelte";
-  import ThresholdEditor from "$lib/ui/ThresholdEditor.svelte";
+  import Field from "$lib/ui/Field.svelte";
+  import ImportButton from "$lib/ui/ImportButton.svelte";
+  import LinkButton from "$lib/ui/LinkButton.svelte";
+  import NumberInput from "$lib/ui/NumberInput.svelte";
   import PageActionEditor from "$lib/ui/PageActionEditor.svelte";
-  import { controlsFor as resolveControls, triggersForKind } from "$lib/controls";
-  import { live } from "$lib/ws.svelte";
+  import PageBar from "$lib/ui/PageBar.svelte";
+  import PageHeader from "$lib/ui/PageHeader.svelte";
+  import PreconfiguredMappings from "$lib/ui/PreconfiguredMappings.svelte";
+  import RequiresEditor from "$lib/ui/RequiresEditor.svelte";
+  import SaveBar from "$lib/ui/SaveBar.svelte";
+  import SelectInput from "$lib/ui/SelectInput.svelte";
+  import TextInput from "$lib/ui/TextInput.svelte";
+  import ThresholdEditor from "$lib/ui/ThresholdEditor.svelte";
+  import WarningBanner from "$lib/ui/WarningBanner.svelte";
+  import { onMount } from "svelte";
 
   const d = new ConfigDraft();
   onMount(() => d.init());
@@ -37,7 +45,9 @@
   let filterPage = $state("");
   let onlyIssues = $state(false);
 
-  function controlsFor(sourceId: string): { id: string; label: string; kind: string }[] {
+  function controlsFor(
+    sourceId: string,
+  ): { id: string; label: string; kind: string }[] {
     if (!d.cfg) return [];
     return resolveControls(d.cfg, d.meta, sourceId);
   }
@@ -55,7 +65,9 @@
   }
 
   function controlLabel(sourceId: string, control: string): string {
-    return controlsFor(sourceId).find((c) => c.id === control)?.label ?? control;
+    return (
+      controlsFor(sourceId).find((c) => c.id === control)?.label ?? control
+    );
   }
 
   // ---- target-typed actions -------------------------------------------------
@@ -69,7 +81,10 @@
 
   function presetsFor(targetType: string): ActionPreset[] {
     return (d.meta?.presets ?? []).filter(
-      (p) => !p.targetTypes || p.targetTypes.length === 0 || p.targetTypes.includes(targetType),
+      (p) =>
+        !p.targetTypes ||
+        p.targetTypes.length === 0 ||
+        p.targetTypes.includes(targetType),
     );
   }
 
@@ -116,8 +131,19 @@
     const tpres = presetsFor(targetTypeOf({ target: tgt } as Binding));
     const action =
       tpres.length > 0
-        ? { type: "preset" as ActionType, preset: tpres[0].id, params: defaultPresetParams(tpres[0]), address: "", valueType: "int" as const }
-        : { type: "command" as ActionType, address: "/cmd", command: "", valueType: "int" as const };
+        ? {
+            type: "preset" as ActionType,
+            preset: tpres[0].id,
+            params: defaultPresetParams(tpres[0]),
+            address: "",
+            valueType: "int" as const,
+          }
+        : {
+            type: "command" as ActionType,
+            address: "/cmd",
+            command: "",
+            valueType: "int" as const,
+          };
     d.cfg.bindings.push({
       source: d.cfg.sources[0]?.id ?? "",
       control: "",
@@ -168,11 +194,12 @@
     }
   }
 
-
   // ---- list filtering -------------------------------------------------------
 
   const missingTarget = (b: Binding) =>
-    b.action.type !== "page" && b.target !== "" && !d.cfg?.targets.some((t) => t.id === b.target);
+    b.action.type !== "page" &&
+    b.target !== "" &&
+    !d.cfg?.targets.some((t) => t.id === b.target);
   const missingPage = (b: Binding) =>
     !!b.page && !pagesOf(b.source).includes(b.page);
 
@@ -188,7 +215,8 @@
     total: d.cfg?.bindings.length ?? 0,
     global: (d.cfg?.bindings ?? []).filter((b) => !b.page).length,
     pageBound: (d.cfg?.bindings ?? []).filter((b) => !!b.page).length,
-    combos: (d.cfg?.bindings ?? []).filter((b) => (b.requires ?? []).length > 0).length,
+    combos: (d.cfg?.bindings ?? []).filter((b) => (b.requires ?? []).length > 0)
+      .length,
   });
 
   // Renaming a page must carry the bindings along, otherwise they silently
@@ -200,7 +228,11 @@
     src.pages = src.pages.map((p) => (p === from ? to : p));
     for (const b of d.cfg.bindings) {
       if (b.source === sourceId && b.page === from) b.page = to;
-      if (b.source === sourceId && b.action.type === "page" && b.action.page === from) {
+      if (
+        b.source === sourceId &&
+        b.action.type === "page" &&
+        b.action.page === from
+      ) {
         b.action.page = to;
       }
     }
@@ -210,8 +242,15 @@
     if (!d.cfg) return;
     const src = sourceById(sourceId);
     if (!src?.pages) return;
-    const affected = (d.cfg.bindings ?? []).filter((b) => b.source === sourceId && b.page === page).length;
-    if (affected > 0 && !confirm(`Remove page "${page}"? ${affected} binding(s) limited to it will deactivate.`)) {
+    const affected = (d.cfg.bindings ?? []).filter(
+      (b) => b.source === sourceId && b.page === page,
+    ).length;
+    if (
+      affected > 0 &&
+      !confirm(
+        `Remove page "${page}"? ${affected} binding(s) limited to it will deactivate.`,
+      )
+    ) {
       return;
     }
     src.pages = src.pages.filter((p) => p !== page);
@@ -230,7 +269,12 @@
 </script>
 
 <PageHeader title="Mappings">
-  <LinkButton href={api.exportSectionURL("bindings")} download="show-mapper-bindings.yaml">⭳ Export</LinkButton>
+  <LinkButton
+    href={api.exportSectionURL("bindings")}
+    download="show-mapper-bindings.yaml"
+  >
+    ⭳ Export
+  </LinkButton>
   <ImportButton onfile={(f) => d.importSection(f)} />
 </PageHeader>
 
@@ -242,7 +286,9 @@
     <Button variant="primary" onclick={() => (showPresets = !showPresets)}>
       {showPresets ? "✕ Close preconfigured" : "⚡ Preconfigured mapping…"}
     </Button>
-    <Button onclick={() => (showBulk = !showBulk)}>{showBulk ? "✕ Close bulk assign" : "＋ Bulk assign…"}</Button>
+    <Button onclick={() => (showBulk = !showBulk)}>
+      {showBulk ? "✕ Close bulk assign" : "＋ Bulk assign…"}
+    </Button>
   </SaveBar>
 
   <WarningBanner
@@ -252,7 +298,9 @@
       const srcs = new Set(d.cfg.sources.map((s) => s.id));
       const tgts = new Set(d.cfg.targets.map((t) => t.id));
       d.cfg.bindings = (d.cfg.bindings ?? []).filter(
-        (b) => srcs.has(b.source) && (tgts.has(b.target) || b.action.type === "page"),
+        (b) =>
+          srcs.has(b.source) &&
+          (tgts.has(b.target) || b.action.type === "page"),
       );
     }}
   />
@@ -269,7 +317,9 @@
         if (!d.cfg) return;
         // Drop the bindings this template would re-create, then append the
         // fresh ones, the rest of the mapping list stays untouched.
-        d.cfg.bindings = d.cfg.bindings.filter((b) => !keys.has(`${b.source}/${b.control}/${b.trigger}`));
+        d.cfg.bindings = d.cfg.bindings.filter(
+          (b) => !keys.has(`${b.source}/${b.control}/${b.trigger}`),
+        );
         d.cfg.bindings.push(...bs);
       }}
       onclose={() => (showPresets = false)}
@@ -285,7 +335,8 @@
       modes={d.meta.modes}
       existing={d.cfg.bindings}
       controlsOf={controlsFor}
-      targetTypeOf={(id: string) => d.cfg?.targets.find((t) => t.id === id)?.type ?? ""}
+      targetTypeOf={(id: string) =>
+        d.cfg?.targets.find((t) => t.id === id)?.type ?? ""}
       onadd={(bs: Binding[]) => {
         d.cfg && d.cfg.bindings.push(...bs);
       }}
@@ -302,8 +353,16 @@
     </EmptyState>
   {:else if d.cfg.bindings.length === 0}
     <EmptyState>
-      <p>No bindings yet. Press buttons on your board (or the <a href="/surface">Surface</a>) while watching the Dashboard ticker to discover control IDs (<code>pad-0-0</code>, <code>btn-a</code>, <code>axis-lt</code>…).</p>
-      <Button variant="primary" onclick={addBinding}>+ Add your first binding</Button>
+      <p>
+        No bindings yet. Press buttons on your board (or the <a href="/surface">
+          Surface
+        </a>) while watching the Dashboard ticker to discover control IDs (<code>
+          pad-0-0
+        </code>, <code>btn-a</code>, <code>axis-lt</code>…).
+      </p>
+      <Button variant="primary" onclick={addBinding}>
+        + Add your first binding
+      </Button>
     </EmptyState>
   {:else}
     <!-- Page overview: one strip per source, with per-page binding counts and
@@ -321,8 +380,8 @@
         />
         {#if src.type === "gamepad"}
           <p class="muted tiny">
-            Tip: bind a <em>page switch</em> to e.g. <code>btn-lb</code> + “next page”
-            so one physical button cycles the controller's layout.
+            Tip: bind a <em>page switch</em> to e.g. <code>btn-lb</code> + “next
+            page” so one physical button cycles the controller's layout.
           </p>
         {/if}
       </div>
@@ -346,7 +405,8 @@
             value={filterPage}
             allowEmpty="all pages"
             options={pagesOf(filterSource)}
-            onchange={(e: Event) => (filterPage = (e.currentTarget as HTMLSelectElement).value)}
+            onchange={(e: Event) =>
+              (filterPage = (e.currentTarget as HTMLSelectElement).value)}
           />
         </Field>
       {/if}
@@ -354,8 +414,12 @@
         <CheckboxInput bind:checked={onlyIssues} label="broken bindings" />
       </Field>
       <span class="muted stats">
-        {counts.total} binding{counts.total === 1 ? "" : "s"} · {counts.global} global ·
-        {counts.pageBound} page-bound · {counts.combos} combination{counts.combos === 1 ? "" : "s"}
+        {counts.total} binding{counts.total === 1 ? "" : "s"} · {counts.global} global
+        ·
+        {counts.pageBound} page-bound · {counts.combos} combination{counts.combos ===
+        1
+          ? ""
+          : "s"}
         {#if shown.length !== counts.total}
           · showing {shown.length}
         {/if}
@@ -389,25 +453,44 @@
         {:else}
           <span class="tag">global</span>
         {/if}
-        <Button variant="danger" onclick={() => d.cfg && d.cfg.bindings.splice(i, 1)}>✕ remove</Button>
+        <Button
+          variant="danger"
+          onclick={() => d.cfg && d.cfg.bindings.splice(i, 1)}
+        >
+          ✕ remove
+        </Button>
       {/snippet}
 
       {#if issues}
         <p class="warnbox">
-          {#if missingTarget(b)}⚠ target “{b.target}” does not exist. {/if}
-          {#if missingPage(b)}⚠ page “{b.page}” is not declared for {b.source}. {/if}
+          {#if missingTarget(b)}⚠ target “{b.target}” does not exist.
+          {/if}
+          {#if missingPage(b)}⚠ page “{b.page}” is not declared for {b.source}.
+          {/if}
           The binding is inactive.
         </p>
       {/if}
 
       <div class="rowline">
         <Field label="Source">
-          <SelectInput value={b.source} options={d.cfg.sources.map((s) => s.id)}
-            onchange={(e: Event) => { b.source = (e.currentTarget as HTMLSelectElement).value; }} />
+          <SelectInput
+            value={b.source}
+            options={d.cfg.sources.map((s) => s.id)}
+            onchange={(e: Event) => {
+              b.source = (e.currentTarget as HTMLSelectElement).value;
+            }}
+          />
         </Field>
         <Field label="Control (pick or type raw)">
-          <TextInput mono list={`ctrllist-${i}`} value={b.control} placeholder="btn-a …"
-            oninput={(e: Event) => { b.control = (e.currentTarget as HTMLInputElement).value; }} />
+          <TextInput
+            mono
+            list={`ctrllist-${i}`}
+            value={b.control}
+            placeholder="btn-a …"
+            oninput={(e: Event) => {
+              b.control = (e.currentTarget as HTMLInputElement).value;
+            }}
+          />
           <datalist id={`ctrllist-${i}`}>
             {#each controlsFor(b.source) as c (c.id)}
               <option value={c.id}>{c.label}</option>
@@ -415,29 +498,57 @@
           </datalist>
         </Field>
         <Field label="Trigger">
-          <SelectInput value={b.trigger} options={triggersFor(kind)}
-            onchange={(e: Event) => { b.trigger = (e.currentTarget as HTMLSelectElement).value as Trigger; }} />
+          <SelectInput
+            value={b.trigger}
+            options={triggersFor(kind)}
+            onchange={(e: Event) => {
+              b.trigger = (e.currentTarget as HTMLSelectElement)
+                .value as Trigger;
+            }}
+          />
         </Field>
         {#if b.trigger === "hold"}
           <Field label="Hold (ms)">
-            <NumberInput min={0} max={60000} value={b.holdMs ?? 500}
-              oninput={(e: Event) => { b.holdMs = Number((e.currentTarget as HTMLInputElement).value); }} />
+            <NumberInput
+              min={0}
+              max={60000}
+              value={b.holdMs ?? 500}
+              oninput={(e: Event) => {
+                b.holdMs = Number((e.currentTarget as HTMLInputElement).value);
+              }}
+            />
           </Field>
         {/if}
         {#if !isPageAction}
           <Field label="Mode">
-            <SelectInput value={b.mode ?? "momentary"} options={d.meta.modes}
-              onchange={(e: Event) => { b.mode = (e.currentTarget as HTMLSelectElement).value as Mode; }} />
+            <SelectInput
+              value={b.mode ?? "momentary"}
+              options={d.meta.modes}
+              onchange={(e: Event) => {
+                b.mode = (e.currentTarget as HTMLSelectElement).value as Mode;
+              }}
+            />
           </Field>
           <Field label="Target">
-            <SelectInput value={b.target} options={d.cfg.targets.map((t) => t.id)}
-              onchange={(e: Event) => { b.target = (e.currentTarget as HTMLSelectElement).value; }} />
+            <SelectInput
+              value={b.target}
+              options={d.cfg.targets.map((t) => t.id)}
+              onchange={(e: Event) => {
+                b.target = (e.currentTarget as HTMLSelectElement).value;
+              }}
+            />
           </Field>
         {/if}
         <Field label="Page">
-          <SelectInput value={b.page ?? ""} allowEmpty="all pages (global)"
+          <SelectInput
+            value={b.page ?? ""}
+            allowEmpty="all pages (global)"
             options={pagesOf(b.source)}
-            onchange={(e: Event) => { b.page = (e.currentTarget as HTMLSelectElement).value || undefined; }} />
+            onchange={(e: Event) => {
+              b.page =
+                (e.currentTarget as HTMLSelectElement).value || undefined;
+            }}
+          />
         </Field>
       </div>
 
@@ -447,7 +558,8 @@
 
       {#if kind === "encoder" || kind === "fader"}
         <p class="muted tiny">
-          {controlLabel(b.source, b.control)} is analog: <code>value</code> sends it as a fader,
+          {controlLabel(b.source, b.control)} is analog: <code>value</code>
+          sends it as a fader,
           <code>threshold</code> turns it into a button.
         </p>
       {/if}
@@ -461,10 +573,11 @@
         <div class="rowline">
           <Field label="Action (grandMA3)">
             <SelectInput
-              value={b.action.type === "preset" ? b.action.preset ?? "" : ""}
+              value={b.action.type === "preset" ? (b.action.preset ?? "") : ""}
               options={tpres.map((p) => ({ value: p.id, label: p.label }))}
-              allowEmpty="— pick a function —"
-              onchange={(e: Event) => setActionMode(b, (e.currentTarget as HTMLSelectElement).value)}
+              allowEmpty="- pick a function -"
+              onchange={(e: Event) =>
+                setActionMode(b, (e.currentTarget as HTMLSelectElement).value)}
             />
           </Field>
           {#if b.action.type === "preset" && b.action.preset}
@@ -474,15 +587,23 @@
                   <NumberInput
                     value={Number(paramStr(b, f.name)) || numdef(f.default)}
                     oninput={(e: Event) => {
-                      b.action.params = { ...(b.action.params ?? {}), [f.name]: (e.currentTarget as HTMLInputElement).value };
-                    }} />
+                      b.action.params = {
+                        ...(b.action.params ?? {}),
+                        [f.name]: (e.currentTarget as HTMLInputElement).value,
+                      };
+                    }}
+                  />
                 {:else}
                   <TextInput
                     value={paramStr(b, f.name)}
                     placeholder={f.help ?? ""}
                     oninput={(e: Event) => {
-                      b.action.params = { ...(b.action.params ?? {}), [f.name]: (e.currentTarget as HTMLInputElement).value };
-                    }} />
+                      b.action.params = {
+                        ...(b.action.params ?? {}),
+                        [f.name]: (e.currentTarget as HTMLInputElement).value,
+                      };
+                    }}
+                  />
                 {/if}
               </Field>
             {/each}
@@ -492,57 +613,119 @@
           <p class="muted">{presetById(b.action.preset ?? "")?.help}</p>
         {:else if b.action.type !== "preset"}
           <p class="muted">
-            This binding uses a raw action against a grandMA3 target — pick a grandMA3 function above.
+            This binding uses a raw action against a grandMA3 target - pick a
+            grandMA3 function above.
           </p>
         {/if}
       {:else}
         <!-- generic / raw action form (targets without helper functions) -->
         <div class="rowline">
           <Field label="Action type">
-            <SelectInput value={b.action.type} options={rawActionTypes}
-              onchange={(e: Event) => { setRawType(b, (e.currentTarget as HTMLSelectElement).value as ActionType); }} />
+            <SelectInput
+              value={b.action.type}
+              options={rawActionTypes}
+              onchange={(e: Event) => {
+                setRawType(
+                  b,
+                  (e.currentTarget as HTMLSelectElement).value as ActionType,
+                );
+              }}
+            />
           </Field>
           <Field label="Address" grow>
-            <TextInput mono value={b.action.address} placeholder="/cmd, /Page1/Fader201, …"
-              oninput={(e: Event) => { b.action.address = (e.currentTarget as HTMLInputElement).value; }} />
+            <TextInput
+              mono
+              value={b.action.address}
+              placeholder="/cmd, /Page1/Fader201, …"
+              oninput={(e: Event) => {
+                b.action.address = (e.currentTarget as HTMLInputElement).value;
+              }}
+            />
           </Field>
           <Field label="Value type">
-            <SelectInput value={b.action.valueType ?? "int"} options={["int", "float"]}
-              onchange={(e: Event) => { b.action.valueType = (e.currentTarget as HTMLSelectElement).value as "int" | "float"; }} />
+            <SelectInput
+              value={b.action.valueType ?? "int"}
+              options={["int", "float"]}
+              onchange={(e: Event) => {
+                b.action.valueType = (e.currentTarget as HTMLSelectElement)
+                  .value as "int" | "float";
+              }}
+            />
           </Field>
         </div>
 
         {#if b.action.type === "command"}
           <div class="rowline">
             <Field label="Command (on press)" grow>
-              <TextInput mono value={b.action.command ?? ""} placeholder="Go Executor 1.201"
-                oninput={(e: Event) => { b.action.command = (e.currentTarget as HTMLInputElement).value; }} />
+              <TextInput
+                mono
+                value={b.action.command ?? ""}
+                placeholder="Go Executor 1.201"
+                oninput={(e: Event) => {
+                  b.action.command = (
+                    e.currentTarget as HTMLInputElement
+                  ).value;
+                }}
+              />
             </Field>
             <Field label="Command (on release, optional)" grow>
-              <TextInput mono value={b.action.releaseCommand ?? ""}
-                oninput={(e: Event) => { b.action.releaseCommand = (e.currentTarget as HTMLInputElement).value; }} />
+              <TextInput
+                mono
+                value={b.action.releaseCommand ?? ""}
+                oninput={(e: Event) => {
+                  b.action.releaseCommand = (
+                    e.currentTarget as HTMLInputElement
+                  ).value;
+                }}
+              />
             </Field>
           </div>
         {:else if b.action.type === "value"}
           <div class="rowline">
             <Field label="Press value">
-              <NumberInput value={b.action.pressValue ?? 1}
-                oninput={(e: Event) => { b.action.pressValue = Number((e.currentTarget as HTMLInputElement).value); }} />
+              <NumberInput
+                value={b.action.pressValue ?? 1}
+                oninput={(e: Event) => {
+                  b.action.pressValue = Number(
+                    (e.currentTarget as HTMLInputElement).value,
+                  );
+                }}
+              />
             </Field>
             <Field label="Release value">
-              <NumberInput value={b.action.releaseValue ?? 0}
-                oninput={(e: Event) => { b.action.releaseValue = Number((e.currentTarget as HTMLInputElement).value); }} />
+              <NumberInput
+                value={b.action.releaseValue ?? 0}
+                oninput={(e: Event) => {
+                  b.action.releaseValue = Number(
+                    (e.currentTarget as HTMLInputElement).value,
+                  );
+                }}
+              />
             </Field>
           </div>
         {:else if b.action.type === "fader"}
           <div class="rowline">
             <Field label="Range min">
-              <NumberInput value={b.action.range?.[0] ?? 0}
-                oninput={(e: Event) => { b.action.range = [Number((e.currentTarget as HTMLInputElement).value), b.action.range?.[1] ?? 100]; }} />
+              <NumberInput
+                value={b.action.range?.[0] ?? 0}
+                oninput={(e: Event) => {
+                  b.action.range = [
+                    Number((e.currentTarget as HTMLInputElement).value),
+                    b.action.range?.[1] ?? 100,
+                  ];
+                }}
+              />
             </Field>
             <Field label="Range max">
-              <NumberInput value={b.action.range?.[1] ?? 100}
-                oninput={(e: Event) => { b.action.range = [b.action.range?.[0] ?? 0, Number((e.currentTarget as HTMLInputElement).value)]; }} />
+              <NumberInput
+                value={b.action.range?.[1] ?? 100}
+                oninput={(e: Event) => {
+                  b.action.range = [
+                    b.action.range?.[0] ?? 0,
+                    Number((e.currentTarget as HTMLInputElement).value),
+                  ];
+                }}
+              />
             </Field>
           </div>
         {/if}
@@ -551,12 +734,28 @@
       {#if b.mode === "toggle" && !isPageAction}
         <div class="rowline">
           <Field label="LED color (toggle)">
-            <SelectInput value={b.led?.color ?? "green"} options={LED_COLORS}
-              onchange={(e: Event) => { b.led = { ...b.led, color: (e.currentTarget as HTMLSelectElement).value }; }} />
+            <SelectInput
+              value={b.led?.color ?? "green"}
+              options={LED_COLORS}
+              onchange={(e: Event) => {
+                b.led = {
+                  ...b.led,
+                  color: (e.currentTarget as HTMLSelectElement).value,
+                };
+              }}
+            />
           </Field>
           <Field label="LED mode">
-            <SelectInput value={b.led?.mode ?? "on"} options={LED_MODES}
-              onchange={(e: Event) => { b.led = { ...b.led, mode: (e.currentTarget as HTMLSelectElement).value }; }} />
+            <SelectInput
+              value={b.led?.mode ?? "on"}
+              options={LED_MODES}
+              onchange={(e: Event) => {
+                b.led = {
+                  ...b.led,
+                  mode: (e.currentTarget as HTMLSelectElement).value,
+                };
+              }}
+            />
           </Field>
         </div>
       {/if}

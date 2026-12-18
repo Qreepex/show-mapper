@@ -38,7 +38,7 @@
     <div class="rowline">
       <Field
         label="GitHub repo for releases"
-        hint="'owner/name' — empty disables the feature"
+        hint="'owner/name' - empty disables the feature"
       >
         <TextInput
           mono
@@ -71,30 +71,30 @@
 
   <Card title="Config file">
     <div class="row">
-      <LinkButton href={api.exportConfigURL} download="show-mapper.yaml"
-        >⭳ Download full config (YAML)</LinkButton
-      >
+      <LinkButton href={api.exportConfigURL} download="show-mapper.yaml">
+        ⭳ Download full config (YAML)
+      </LinkButton>
       <ImportButton
         label="⭱ Import full config (YAML)…"
         onfile={(f) => d.importConfig(f)}
       />
-      <span class="muted"
-        >Move configs between machines; hand edits also hot-reload from disk.</span
-      >
+      <span class="muted">
+        Move configs between machines; hand edits also hot-reload from disk.
+      </span>
     </div>
   </Card>
 
   <Card title="About">
     <div class="row">
-      <span class="mono muted"
-        >version {live.version} · commit {live.commit}</span
-      >
+      <span class="mono muted">
+        version {live.version} · commit {live.commit}
+      </span>
     </div>
     <p class="muted">
       Sources, targets and custom boards moved to their own tabs in the top
-      navigation. Architecture &amp; module docs live in the repo's <code
-        >docs/</code
-      > and module READMEs.
+      navigation. Architecture &amp; module docs live in the repo's <code>
+        docs/
+      </code> and module READMEs.
     </p>
   </Card>
 {/if}
