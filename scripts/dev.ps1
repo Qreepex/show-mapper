@@ -1,4 +1,4 @@
-# dev.ps1 — Windows-native equivalent of the Makefile (make is Unix-only).
+# dev.ps1 - Windows-native equivalent of the Makefile (make is Unix-only).
 # Usage examples:
 #   pwsh -File scripts\dev.ps1 build          (or: powershell -File …)
 #   pwsh -File scripts\dev.ps1 build-nocgo

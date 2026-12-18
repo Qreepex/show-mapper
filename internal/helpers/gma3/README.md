@@ -2,14 +2,14 @@
 
 This module provides everything grandMA3-flavored in show-mapper:
 
-1. **Target type `gma3`** — OSC/UDP to a grandMA3 console or onPC station
+1. **Target type `gma3`** - OSC/UDP to a grandMA3 console or onPC station
    (`target.go`). Same transport knobs as generic OSC (host/port/prefix/
    localAddress) with MA-appropriate labels/defaults.
 2. **Action presets** (`gma3.go`, `gma3.goback`, `gma3.pause`, `gma3.flash`,
-   `gma3.temp`, `gma3.on`, `gma3.off`, `gma3.key`, `gma3.fader`, `gma3.cmd`) —
+   `gma3.temp`, `gma3.on`, `gma3.off`, `gma3.key`, `gma3.fader`, `gma3.cmd`) -
    scoped to `gma3` targets, so the Mappings UI shows them automatically when
    a binding points at a `gma3` instance. Presets are *stored* in the binding
-   (`type: preset` + `params`) and resolved at dispatch time — editing params
+   (`type: preset` + `params`) and resolved at dispatch time - editing params
    re-resolves without touching anything else.
 3. **Preconfigured mappings** (`templates.go`) - whole blocks of bindings in
    one go: pads → executor keys, pads → flash, faders → executor faders,
@@ -26,11 +26,11 @@ core stays console-agnostic and the binary works with or without this module.
 
 1. Set **Preferred IP** / pick the right **Interface** (facing this machine).
 2. Add/enable an OSC row:
-   - **Mode:** UDP · **Port:** e.g. `8000` — must match the target's
+   - **Mode:** UDP · **Port:** e.g. `8000` - must match the target's
      `options.port` (MA3 uses one port for send AND receive per row).
    - **Receive:** Yes · **Receive Command:** Yes (needed for all keyword
-     presets: go/goback/pause/temp/on/off/flash/cmd — everything via /cmd).
-   - **Prefix** (optional): token like `lights` — must equal `options.prefix`.
+     presets: go/goback/pause/temp/on/off/flash/cmd - everything via /cmd).
+   - **Prefix** (optional): token like `lights` - must equal `options.prefix`.
    - Address tokens Page/Fader/ExecutorKnob/Key defaults are used by the
      presets (case-sensitive). **FaderRange** maps the fader preset's range
      to 0–100 %.
@@ -39,7 +39,7 @@ core stays console-agnostic and the binary works with or without this module.
 ## What presets generate
 
 | preset | OSC message |
-|---|---|
+| --- | --- |
 | `gma3.go` / `goback` / `pause` / `on` / `off` | `/cmd` + string, e.g. `Go+ Page 1.201` |
 | `gma3.flash` (momentary) | `/cmd` + string, `Flash On Page 1.201` (press) / `Flash Off Page 1.201` (release) |
 | `gma3.temp` (momentary) | `/cmd` + string, `Temp On Page 1.201` (press) / `Temp Off Page 1.201` (release) |
@@ -60,7 +60,7 @@ is a good loopback test.
 ## Preconfigured mappings
 
 | template | what it maps | fields |
-|---|---|---|
+| --- | --- | --- |
 | `gma3.pads-buttons-to-keys` | **every pad and button** → consecutive executor keys | page, first executor, step, max controls |
 | `gma3.pads-to-keys` | pads only → executor keys | same |
 | `gma3.buttons-to-keys` | buttons only → executor keys | same |
@@ -74,7 +74,7 @@ the desk. That is intentional - the console then applies whatever key function
 the executor has configured:
 
 | executor key function | what a pad/button does |
-|---|---|
+| --- | --- |
 | Go+ / Go- | advances/rewinds on each press |
 | Toggle | latches on the console; pressing again releases |
 | Flash | flashes while the pad is held (needs the release half) |
@@ -101,7 +101,7 @@ Which templates apply to the shipped boards (verified by
 profile):
 
 | board | pads | faders | knobs | buttons |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | APC mini mk2 / mk1 | 64 | 8 (`fader-master` excluded) | - | 17 |
 | Akai MPD32 | 64 | 8 | 8 | 13 |
 | MPK mini MK3 | 16 | - | 8 | 25 (keys) |
@@ -133,7 +133,7 @@ bindings:
 Troubleshooting: Dashboard shows `target.action ok:true` → MA3 System Monitor
 (EchoInput) shows packets → Receive/Receive Command flags → case-sensitivity →
 FaderRange mapping. Everything else (raw addresses etc.) is available via the
-binding action "— generic / raw OSC —" option, or a plain `type: osc` target.
+binding action "- generic / raw OSC -" option, or a plain `type: osc` target.
 
 **Feedback direction (planned):** an OSC row with *Send* back to show-mapper
 can later drive board LEDs from console state.

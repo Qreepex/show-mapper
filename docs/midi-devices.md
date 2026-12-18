@@ -19,7 +19,7 @@ profiles ship for confirmed boards; anything else can be described as a
 
 ## Built-in profiles
 
-### `mpk-mini-mk3` — Akai MPK mini MK3 (✅ VERIFIED on hardware)
+### `mpk-mini-mk3` - Akai MPK mini MK3 (✅ VERIFIED on hardware)
 
 Measured with `show-mapper midi monitor` on a real unit (factory program):
 
@@ -64,7 +64,7 @@ confirm with `show-mapper midi monitor` and report corrections.
   otherwise a toggle-mode pad sends Note On/Off alternately and double-toggles
   the binding.
 
-### `apc-mini-mk2` — verified against the official Akai protocol doc
+### `apc-mini-mk2` - verified against the official Akai protocol doc
 
 Source: "APC mini mk2 Communications Protocol v1.0" (Akai/inMusic PDF).
 
@@ -195,10 +195,10 @@ Control ids are stable, kebab-case, and hardware-oriented. Pads are
 zero-based `pad-<row>-<col>` with **row 0 at the bottom** (following Akai's
 note numbering - if your board numbers from the top, encode that in its
 profile). Multi-bank surfaces prefix the bank: `pad-<bank>-<row>-<col>
-(MPD32: `pad-a-0-0` … `pad-d-3-3`). Continuous controls are `fader-N` (kind
-`fader`) or `knob-N` (kind `encoder`), buttons `button-<name>`; those
+(MPD32:`pad-a-0-0` … `pad-d-3-3`). Continuous controls are`fader-N` (kind
+`fader`) or`knob-N` (kind `encoder`), buttons`button-<name>`; those
 prefixes are what the preconfigured mappings match on, so keep them when
-describing your own board. Everything UI-facing displays `label` instead.
+describing your own board. Everything UI-facing displays`label` instead.
 
 ## Hot-plug & port numbering
 

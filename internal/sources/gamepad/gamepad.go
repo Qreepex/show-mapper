@@ -30,6 +30,7 @@ package gamepad
 import (
 	"context"
 	"fmt"
+	"math"
 	"sort"
 	"sync"
 
@@ -60,6 +61,20 @@ func init() {
 				Default: "auto",
 				Help:    "How raw axis values are normalized to 0..1. auto detects sticks (centered, -1..1) and triggers (0..255); centred maps a stick to 0..1 with 0.5 at rest; absolute maps min..max straight to 0..1.",
 			},
+			{
+				Name:    "deadZone",
+				Label:   "Stick dead zone (%)",
+				Type:    "number",
+				Default: 8,
+				Help:    "Sticks never report a perfect centre: noise and the pad's own slop make an untouched or horizontally-pushed stick also wobble on the other axis. Values within this many percent of the rest position are snapped to rest. 0 disables the dead zone.",
+			},
+			{
+				Name:    "stickJitter",
+				Label:   "Axis jitter threshold (%)",
+				Type:    "number",
+				Default: 1,
+				Help:    "Minimum change of a normalized axis value (in percent) before a new value event is published. Kills the stream of tiny cross-axis fluctuations while a stick is moved along one direction. 0 publishes every change.",
+			},
 		},
 		Profiles: Profiles(),
 	}, NewSource)
@@ -72,6 +87,11 @@ type Source struct {
 	name    string
 	path    string
 	axisFmt string // auto | centred | absolute
+
+	// Axis filtering, applied to every normalized axis value before it is
+	// published (on top of whatever the device already reports).
+	deadZone float64 // 0..0.5, snaps a value near rest onto rest
+	jitter   float64 // 0..1, minimum change worth publishing
 
 	events chan core.Event
 
@@ -92,18 +112,25 @@ type axisState struct {
 	seenLow   bool
 	seenHigh  bool
 	hasCentre bool
+
+	// filter bookkeeping: the value the consumer last saw. Used to swallow
+	// jitter (the first sample of an axis is always published as a baseline).
+	lastValue float64
+	haveSent  bool
 }
 
 // NewSource builds the connector from config. No device is opened here.
 func NewSource(cfg config.SourceConfig, _ core.SourceBuildContext) (core.Source, error) {
 	return &Source{
-		id:      cfg.ID,
-		name:    config.OptionString(cfg.Options, "device", ""),
-		path:    config.OptionString(cfg.Options, "path", ""),
-		axisFmt: config.OptionString(cfg.Options, "axisRange", "auto"),
-		events:  make(chan core.Event, 256),
-		st:      core.Status{State: core.StateDisconnected},
-		axes:    map[string]*axisState{},
+		id:       cfg.ID,
+		name:     config.OptionString(cfg.Options, "device", ""),
+		path:     config.OptionString(cfg.Options, "path", ""),
+		axisFmt:  config.OptionString(cfg.Options, "axisRange", "auto"),
+		deadZone: optionFraction(cfg.Options, "deadZone", defaultDeadZone),
+		jitter:   optionFraction(cfg.Options, "stickJitter", defaultJitter),
+		events:   make(chan core.Event, 256),
+		st:       core.Status{State: core.StateDisconnected},
+		axes:     map[string]*axisState{},
 	}, nil
 }
 
@@ -150,9 +177,12 @@ func (s *Source) Connect(_ context.Context) error {
 	// Count by control family, not by Kind: sticks are exposed as `encoder`
 	// (continuous) while triggers are `fader`, but both are axes.
 	buttons, axes := countKinds(ctrls)
+	// The filter settings are part of the status line on purpose: "am I running
+	// a build that filters?" is answerable from the UI instead of from a log.
 	s.setStatus(core.Status{
-		State:  core.StateConnected,
-		Detail: fmt.Sprintf("%s (%s) — %d buttons, %d axes", conn.Name(), conn.Path(), buttons, axes),
+		State: core.StateConnected,
+		Detail: fmt.Sprintf("%s (%s) - %d buttons, %d axes, dead zone %.0f%%, jitter %.0f%%",
+			conn.Name(), conn.Path(), buttons, axes, s.deadZone*100, s.jitter*100),
 	})
 	return nil
 }
@@ -210,16 +240,21 @@ func (s *Source) onEvent(ev RawEvent) {
 		out = core.Event{Kind: kind, Control: buttonControlID(ev.Code), Value: val, Raw: uint8(minInt32(ev.Value, 255))}
 	case evTypeAbs:
 		s.mu.Lock()
-		st := s.axes[axisControlID(ev.Code)]
+		id := axisControlID(ev.Code)
+		st := s.axes[id]
 		if st == nil {
 			st = &axisState{}
-			s.axes[axisControlID(ev.Code)] = st
+			s.axes[id] = st
 		}
 		norm := s.normalizeLocked(st, ev)
+		norm, publish := s.filterLocked(st, ev.Code, norm)
 		s.mu.Unlock()
+		if !publish {
+			return
+		}
 		out = core.Event{
 			Kind:    core.EventValue,
-			Control: axisControlID(ev.Code),
+			Control: id,
 			Value:   norm,
 			Raw:     uint8(minInt32(int32(norm*255), 255)),
 		}
@@ -430,6 +465,107 @@ func Profiles() []core.ProfileSummary {
 		Match:    []string{"gamepad", "8bitdo", "xbox", "controller", "ultimate", "dualsense", "dualshock"},
 		Controls: standardControls(),
 	}}
+}
+
+// Defaults for the axis filters. A real pad's sticks are noisy: an untouched
+// stick wanders a few percent around the centre, and pushing it fully left
+// also nudges the other axis by ~1-3%, which otherwise turns into a stream of
+// tiny `source.event`s for every other axis. The dead zone removes the rest
+// wander, the jitter threshold removes the cross-axis chatter.
+const (
+	defaultDeadZone = 0.08 // 8% around the rest position -> exactly rest
+	defaultJitter   = 0.01 // 1% of the 0..1 range
+)
+
+// filterLocked applies the dead zone and the jitter threshold to a normalized
+// axis value and reports whether the value should be published at all.
+//
+// The dead zone only applies to CENTRED axes (sticks, wheels, rudders): an axis
+// that rests at 0 - a trigger or pedal - keeps its full travel, because
+// snapping away the first 8% of a trigger's pull would make light presses
+// unresponsive. How an axis is classified matters:
+//
+//   - Sticks must NOT be recognised by "its range straddles zero". Many HID
+//     pads (and XInput-like HID shims) report a perfectly centred stick as
+//     0..255 with the rest at 128, so a range-shape test misses them and the
+//     cross-axis chatter survives. The control ID is what identifies a stick:
+//     lx/ly/rx/ry (and wheel/rudder) are centred by definition.
+//   - Unknown codes fall back to the observed range: straddling zero, or an
+//     axis that was seen resting near the middle of its range, is centred.
+//
+// The jitter threshold applies to every axis, because it only suppresses
+// changes below the published resolution anyway.
+func (s *Source) filterLocked(st *axisState, code uint16, v float64) (float64, bool) {
+	if s.deadZone > 0 && s.deadZoneApplies(st, code) {
+		v = applyDeadZone(v, s.deadZone)
+	}
+
+	// Quantize the value to the jitter resolution before comparing: consecutive
+	// events that differ by less than the threshold are dropped, and values
+	// right at the dead-zone edge do not oscillate around it.
+	v = snapToJitter(v, s.jitter)
+
+	if st.haveSent && math.Abs(v-st.lastValue) < s.jitter {
+		return st.lastValue, false
+	}
+
+	st.lastValue = v
+	st.haveSent = true
+	return v, true
+}
+
+// applyDeadZone collapses the [rest-dz, rest+dz] band onto rest (0.5) and
+// rescales the remaining travel back onto the full 0..1 range. Rescaling
+// instead of just clamping keeps the axis usable as a fader: there is no jump
+// when the stick leaves the dead zone and full deflection still reaches 0/1.
+// The band is centred on rest, so an axis resting elsewhere will have its
+// "centre" at 0.5 only when the normalizer also maps rest to 0.5 (sticks do).
+func applyDeadZone(v, dz float64) float64 {
+	if dz >= 0.5 {
+		return 0.5
+	}
+	d := v - 0.5
+	ad := math.Abs(d)
+	if ad <= dz {
+		return 0.5
+	}
+	scaled := 0.5 * (ad - dz) / (0.5 - dz)
+	if d < 0 {
+		return clamp01(0.5 - scaled)
+	}
+	return clamp01(0.5 + scaled)
+}
+
+// deadZoneApplies reports whether an axis is centred and therefore gets the
+// dead-zone treatment (see filterLocked for why the control ID decides this).
+func (s *Source) deadZoneApplies(st *axisState, code uint16) bool {
+	if s.axisFmt == "centred" {
+		return true // the user declared the axis centred
+	}
+	switch code {
+	case absX, absY, absRX, absRY, absWheel, absRudder:
+		return true // sticks / wheel / rudder
+	case absZ, absRZ, absGas, absBrake, absThrottle:
+		return false // one-sided triggers and pedals
+	}
+	// Unknown control: a zero-straddling range or an observed mid-range rest
+	// marks it as centred.
+	return (st.min < 0 && st.max > 0) || st.hasCentre
+}
+
+// snapToJitter rounds v onto a grid of step, keeping the grid anchored at the
+// dead-zone-friendly value 0.5.
+func snapToJitter(v, step float64) float64 {
+	if step <= 0 {
+		return clamp01(v)
+	}
+	return clamp01(0.5 + step*math.Round((v-0.5)/step))
+}
+
+// optionFraction reads a percent-style option (0..100) as a 0..1 fraction.
+func optionFraction(opts map[string]any, name string, def float64) float64 {
+	v := float64(config.OptionInt(opts, name, int(math.Round(def*100)))) / 100
+	return clamp01(v)
 }
 
 func clamp01(v float64) float64 {

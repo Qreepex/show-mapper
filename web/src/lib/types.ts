@@ -1,5 +1,5 @@
 // Type layer: re-exports the backend-generated wire types (single source of
-// truth — edit the Go structs and run `make types`, never these files!) and
+// truth - edit the Go structs and run `make types`, never these files!) and
 // adds the few UI-only shapes that have no backend equivalent.
 //
 //   generated/config.ts  ← internal/config structs (Config, Binding, …)

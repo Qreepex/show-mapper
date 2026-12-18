@@ -76,7 +76,7 @@ Input Monitoring (and keep the show-mapper window focused while playing, see
 ### Wake the controller first
 
 A wireless pad sleeps aggressively. **Press a button before starting or
-inspecting** — otherwise the dongle reports no gamepad and the connector says
+inspecting** - otherwise the dongle reports no gamepad and the connector says
 `no controller found`.
 
 ### Verify (all platforms)
@@ -111,6 +111,8 @@ sources:
       device: 8BitDo           # case-insensitive substring of the kernel name
       # path: /dev/input/event26   # exact node; overrides `device`
       # axisRange: auto        # auto (default) | centred | absolute
+      # deadZone: 8            # % around rest that snaps to rest (0 = off)
+      # stickJitter: 1         # % minimum change to publish (0 = off)
 ```
 
 `device` and `path` are alternatives: `path` wins when both are set. Leave both
@@ -131,13 +133,57 @@ matches the hardware in front of you. IDs are stable and readable:
 | Triggers | `axis-lt`, `axis-rt` | One-sided: rest is 0% |
 
 Trigger axes may also appear as `btn-lt`/`btn-rt` on pads that report them as
-digital buttons — both styles can be bound.
+digital buttons - both styles can be bound.
 
 Axes are normalized to **0..1** (the UI shows 0–100%). That single range makes
 an axis usable two ways:
 
 - as a **fader** (`trigger: value`), scaled into the action range, or
 - as a **button** (`trigger: threshold`), firing above a level.
+
+### Axis filtering (dead zone + jitter threshold)
+
+No pad reports clean analog values. Two artefacts matter in practice:
+
+1. **Rest wander.** An untouched stick reports a few percent off-centre, so it
+   streams events while nobody is touching it.
+2. **Cross-axis chatter.** Pushing the stick fully left also nudges the other
+   axis by ~1-3% (mechanical slop + sensor cross-talk). Without filtering that
+   is a stream of `axis-ly` events while you only move `axis-lx`, which fires
+   every binding that watches the other axis.
+
+Both are handled by two options with sane defaults, so **nothing has to be
+configured**:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `deadZone` | `8` (%) | Values within 8% of the rest position collapse onto rest (sticks: exactly 50%); the remaining travel is rescaled, so there is no jump at the edge and full deflection still reaches 0/1. Removes rest wander and cross-axis chatter. |
+| `stickJitter` | `1` (%) | Minimum change before a new value is published. Removes the tail of tiny fluctuations; a real move is never suppressed. |
+
+Set either to `0` to disable it:
+
+```yaml
+sources:
+  - id: pad
+    type: gamepad
+    options:
+      deadZone: 12      # worn/cheap stick: widen the rest window
+      stickJitter: 2
+```
+
+The dead zone applies to **centred** axes only: the stick controls (`axis-lx`,
+`axis-ly`, `axis-rx`, `axis-ry`), `axis-wheel`/`axis-rudder`, and any axis
+declared `axisRange: centred`. It is decided by the **control**, not by the
+shape of its range: many pads report a perfectly centred stick as `0..255`
+with the rest at 128, which a "range straddles zero" test misses. A one-sided
+trigger resting at 0 keeps its full travel, so light pulls still register.
+
+The jitter threshold applies to every axis, and both filters run in the shared
+connector layer, so behaviour is identical on Linux, Windows and macOS.
+
+`gamepad monitor` prints the **unfiltered** device values on purpose: it is the
+tool you calibrate with. The Surface tab and the event stream show the filtered
+values the conductor dispatches.
 
 ---
 
@@ -162,7 +208,7 @@ bindings:
 In the UI: pick the trigger **“threshold (axis as button)”** on a binding whose
 control is an axis; a slider shows the press zone and the release zone.
 
-The same binding can also *hold* other bindings down — see §6.
+The same binding can also *hold* other bindings down - see §6.
 
 ---
 
@@ -172,7 +218,7 @@ Pages let one physical button do different things depending on the active
 “layer”, the way a lighting desk has pages of executors. Pages are a **generic**
 source feature (they work for MIDI boards and the virtual surface too).
 
-Declare pages on the source — **the first entry is the page it starts on**:
+Declare pages on the source - **the first entry is the page it starts on**:
 
 ```yaml
 sources:
@@ -263,7 +309,7 @@ Rules:
 
 - `requires` bindings **take precedence**: when their conditions are met the
   plain binding for the same control/trigger does *not* fire. When the
-  conditions are not met, the plain binding fires normally — so Y always works,
+  conditions are not met, the plain binding fires normally - so Y always works,
   with or without LB.
 - Conditions can be combined (`requires: [btn-lb, btn-rb]` = both).
 - A control held via `trigger: threshold` satisfies `requires` too, so a
@@ -295,10 +341,12 @@ Rules:
 | **macOS:** listed but no input | Input Monitoring permission is missing, or the show-mapper window/tab is not focused (§1). |
 | **macOS:** `needs CGO` error | You built with `CGO_ENABLED=0`. Use a release binary or `make build`. |
 | `permission denied opening /dev/input/eventN` | Linux: add the `input` group (§2), then start a new session. |
-| Nothing on the Dashboard ticker | Try `show-mapper gamepad monitor` — if it is silent there too, the kernel sees no input (wrong device, or another process grabbed it exclusively). |
+| Nothing on the Dashboard ticker | Try `show-mapper gamepad monitor` - if it is silent there too, the kernel sees no input (wrong device, or another process grabbed it exclusively). |
 | Some buttons do nothing | Extra paddles/back buttons may be firmware features that send no evdev event. Check `gamepad monitor` while pressing them. |
 | Axis sits at 50% at rest | Normal for a centred stick. Use `trigger: threshold` if you want it to behave like a button. |
-| Axis sits at 30% at rest and drifts | Stick drift. Raise the threshold level, or calibrate the pad (`jstest`). |
+| Axis sits at 30% at rest and drifts | Stick drift. Widen `deadZone` (e.g. `20`), or calibrate the pad (`jstest`). |
+| Moving one stick leaks events on the other axis | Cross-axis chatter. Handled by `deadZone`/`stickJitter` by default; if it still shows, widen the dead zone. Note it is keyed to the stick controls, so it also covers pads that report sticks as a centred `0..255` axis. |
+| A small deliberate stick move is ignored | `deadZone` (or a large `stickJitter`) is too wide. Lower it, or use `trigger: value` on the raw axis. |
 | Pad disconnects mid-show | The instance shows `error` and reconnects every 5 s automatically, like any connector. |
 
 ---
@@ -316,7 +364,7 @@ import the module the same way the `midi` helpers do, so drop them (or the
 
 | File | Role |
 | --- | --- |
-| `gamepad.go` | connector: config → controls, raw events → `core.Event`, axis normalization, `SetControlFeedback` |
+| `gamepad.go` | connector: config → controls, raw events → `core.Event`, axis normalization, dead zone/jitter filtering, `SetControlFeedback` |
 | `detect.go` | shared device matching (`device` substring / exact `path`) + error messages, identical on every platform |
 | `codes.go` | evdev codes → control IDs/labels (the canonical ID vocabulary) |
 | `hid_usage.go` | HID usage decoding (`decodeHID`, hat → d-pad) shared by HID backends; unit-tested as *the* cross-platform ID contract |

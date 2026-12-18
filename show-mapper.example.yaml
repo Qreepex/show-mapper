@@ -1,5 +1,5 @@
 # =============================================================================
-# show-mapper — full annotated example configuration
+# show-mapper - full annotated example configuration
 # On first start a minimal config is auto-created; this is the annotated tour.
 # Schema reference: docs/architecture.md §configuration-model
 # =============================================================================
@@ -9,7 +9,7 @@ version: 1
 # --- HTTP / Web UI ------------------------------------------------------------
 http:
   # Web UI + REST API + WebSocket. Bind localhost unless you're on a trusted
-  # show network — there is NO authentication yet (see docs/architecture.md §security).
+  # show network - there is NO authentication yet (see docs/architecture.md §security).
   listen: 127.0.0.1:8484
 
 # --- Self-update (optional) ----------------------------------------------------
@@ -27,28 +27,30 @@ http:
 # Details: docs/midi-devices.md#custom-boards
 profiles:
   - id: my-x-touch
-    type: midi                        # connector type the profile belongs to
+    type: midi # connector type the profile belongs to
     name: Behringer X-Touch Compact (example)
-    match: ["X-TOUCH"]                # port-name substrings for auto-detect
+    match: ["X-TOUCH"] # port-name substrings for auto-detect
     led:
-      style: onOff                    # none | onOff | velocity | apc2-rgb
+      style: onOff # none | onOff | velocity | apc2-rgb
       # onVelocity: 127               # for style onOff (default 127)
       # colors: { red: 3, green: 1 }  # for style velocity (name -> velocity)
     controls:
-      - { id: enc-1,   kind: encoder, label: "Encoder 1", cc: 10 }
-      - { id: fader-1, kind: fader,   label: "Fader 1",   cc: 1 }
-      - { id: pad-1,   kind: pad,     label: "Pad 1",     note: 36, hasLED: true }
+      - { id: enc-1, kind: encoder, label: "Encoder 1", cc: 10 }
+      - { id: fader-1, kind: fader, label: "Fader 1", cc: 1 }
+      - { id: pad-1, kind: pad, label: "Pad 1", note: 36, hasLED: true }
 
 # --- Sources (where events come from) ------------------------------------------
 sources:
-  - id: wing                          # instance id, [a-z0-9-]
+  - id: wing # instance id, [a-z0-9-]
     type: midi
-    profile: apc-mini-mk2             # built-in or custom profile id
-                                      # (e.g. akai-mpd32 for an Akai MPD32);
-                                      # omit to auto-detect from `device`.
+    profile:
+      apc-mini-mk2 # built-in or custom profile id
+      # (e.g. akai-mpd32 for an Akai MPD32);
+      # omit to auto-detect from `device`.
     options:
-      device: APC mini mk2            # case-insensitive substring of the OS port
-                                      # name. `show-mapper midi list` shows names.
+      device:
+        APC mini mk2 # case-insensitive substring of the OS port
+        # name. `show-mapper midi list` shows names.
 
   # Game controller (Xbox/8BitDo/… on Linux). `show-mapper gamepad list`
   # discovers devices, `gamepad monitor` shows control IDs. See
@@ -59,9 +61,11 @@ sources:
     # page only fire while it is active; `type: page` actions switch it.
     pages: [main, rgb, fx]
     options:
-      device: 8BitDo                  # substring of the kernel device name
+      device: 8BitDo # substring of the kernel device name
       # path: /dev/input/event26      # exact node (overrides `device`)
       # axisRange: auto               # auto | centred | absolute
+      # deadZone: 8                   # % around rest snapped to rest (0=off)
+      # stickJitter: 1                # % minimum axis change to publish (0=off)
 
 # --- Targets (where actions go) -------------------------------------------------
 targets:
@@ -71,8 +75,8 @@ targets:
   - id: ma3
     type: gma3
     options:
-      host: 192.168.1.100             # grandMA3 console or onPC — CHANGE ME
-      port: 8000                      # must match the MA3 OSC row's Port
+      host: 192.168.1.100 # grandMA3 console or onPC - CHANGE ME
+      port: 8000 # must match the MA3 OSC row's Port
       # prefix: ""                    # optional; matches the row's Prefix
       # localAddress: 192.168.1.50    # optional NIC pin for multi-homed machines
   # Raw/generic OSC to anything else: use type: osc with the same options.
@@ -82,14 +86,14 @@ targets:
 # a template (e.g. "pads → executor keys") and get a whole block of bindings
 # with counting executor numbers, then save. Those land here as normal entries.
 # For gma3-type targets the friendly way is action type "preset": pick a module
-# preset + fill params — resolved at dispatch by internal/helpers/gma3.
+# preset + fill params - resolved at dispatch by internal/helpers/gma3.
 bindings:
   # 1) Toggle an executor key (LED follows toggle state).
   - id: key-201
     source: wing
-    control: pad-0-0                  # row 0 = bottom row (Akai numbering)
-    trigger: pressed                  # pressed | released | hold | value
-    mode: toggle                      # momentary (default) | toggle
+    control: pad-0-0 # row 0 = bottom row (Akai numbering)
+    trigger: pressed # pressed | released | hold | value
+    mode: toggle # momentary (default) | toggle
     target: ma3
     action:
       type: preset
@@ -124,11 +128,11 @@ bindings:
   - id: pad-rt-fader
     source: pad
     control: axis-rt
-    trigger: value                    # analog movement
+    trigger: value # analog movement
     target: ma3
     action:
       type: fader
-      address: /pad/fader             # for gma3 targets prefer a preset action
+      address: /pad/fader # for gma3 targets prefer a preset action
       range: [0, 100]
 
   # 5) Axis as a BUTTON: fires above 60%, releases below 50% (hysteresis).
@@ -148,7 +152,7 @@ bindings:
     source: pad
     control: btn-a
     trigger: pressed
-    requires: [btn-lb]                # held controls (same source)
+    requires: [btn-lb] # held controls (same source)
     target: ma3
     action:
       type: preset
@@ -185,8 +189,9 @@ bindings:
     action:
       type: preset
       preset: gma3.fader
-      params: { page: "1", executor: "201" }    # optional params: min/max
+      params: { page: "1", executor: "201" } # optional params: min/max
 
-  # Raw remains fully available on type: osc targets — and via a gma3
-  # binding's "— generic / raw OSC —" action selection:
+
+  # Raw remains fully available on type: osc targets - and via a gma3
+  # binding's "- generic / raw OSC -" action selection:
   #   action: { type: value, address: /Page1/Key201, pressValue: 1, releaseValue: 0 }

@@ -28,7 +28,7 @@ compiled in; nothing device- or console-specific lives at the top level.
 1. Grab a release for your OS
    (`show-mapper_<ver>_windows_amd64.zip`, `_linux_amd64.tar.gz`,
    `_linux_arm64.tar.gz`, `_darwin_amd64.tar.gz`, `_darwin_arm64.tar.gz`) and
-   extract it anywhere — no installer.
+   extract it anywhere - no installer.
 2. Run it (`show-mapper.exe` / `./show-mapper`). On first start a minimal
    `show-mapper.yaml` is generated automatically next to it, and the web UI
    **opens in your browser automatically** (suppress with `-no-browser` or
@@ -72,7 +72,7 @@ make web-dev      # terminal 2: vite dev server on :5173 (proxy /api,/ws)
 make check        # vet + unit tests + svelte-check + builds (same as CI)
 ```
 
-**Native Windows (no make):** use the PowerShell twin instead —
+**Native Windows (no make):** use the PowerShell twin instead -
 `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 <task>`
 (tasks: `build`, `build-nocgo`, `web`, `run`, `test`, `check`, `midi-list`).
 
@@ -88,7 +88,7 @@ Handy: `show-mapper midi list`, `show-mapper midi monitor <device>`.
 | Sources | **MIDI** (APC mini mk2 verified; Akai MPD32, MPK mini MK3 + APC mini best-effort (TODO hardware-verification); custom boards via config/UI) · **`gamepad` game controllers** on Linux (evdev), Windows (XInput) and macOS (IOKit) - 8BitDo, Xbox, DualSense, sticks/pedals; identical control IDs everywhere · **`sim` virtual surface (in-browser board, no hardware/CGO needed)** · Stream Deck (USB HID) planned next - see TODO.md |
 | Triggers/Modes | pressed · released · hold (ms) · value · **threshold** (axis as button, with hysteresis) · momentary · toggle (pad-LED feedback) |
 | Mappings | single bindings · **virtual pages per source** (`binding.page` + `type: page` switch actions, live page bar + WS sync) · **combinations** (`requires: [held controls]`) · **preconfigured mappings** (board → target templates; "all pads + buttons → executor keys" maps a whole surface in one click, behaviour follows the executor's MA3 key function) · bulk assign (ranges, counting params) |
-| Targets | generic `osc` module (per-instance NIC bind via `localAddress`) · **`gma3` target type** (grandMA3 over OSC, shipped by its module) with stored preset actions (Go/GoBack/Pause/Flash/Temp/On/Off/Key/Fader/free cmd) — the editor adapts per target type |
+| Targets | generic `osc` module (per-instance NIC bind via `localAddress`) · **`gma3` target type** (grandMA3 over OSC, shipped by its module) with stored preset actions (Go/GoBack/Pause/Flash/Temp/On/Off/Key/Fader/free cmd) - the editor adapts per target type |
 | Realtime UI | WebSocket ticker + connector status; config hot-reload on UI save *and* disk edits |
 | Config | single portable YAML (auto-detected next to the binary) · full **and per-section** UI import/export (bindings·sources·targets·boards) · hand-editable |
 | Types | backend ⇄ frontend types generated from Go (`make types`, tygo) |

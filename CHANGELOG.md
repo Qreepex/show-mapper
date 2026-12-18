@@ -5,6 +5,33 @@ All notable changes to show-mapper. Format follows
 [semantic versioning](https://semver.org/) (`vMAJOR.MINOR.PATCH`, pre-1.0:
 minor = features, patch = fixes).
 
+## [0.2.1] - 2026-12-18
+
+A gamepad fix: analog axes no longer fire bindings on axes you are not moving.
+
+### Fixed
+
+- **Gamepad stick noise no longer fires spurious bindings.** Pushing a stick
+  along one axis also nudged the other by a few percent (mechanical slop plus
+  sensor cross-talk), and an untouched stick wandered around its centre. Both
+  produced a steady stream of axis events that triggered bindings on axes the
+  user never moved. Axis values now pass a **dead zone** (`deadZone`, default
+  8% around rest) and a **jitter threshold** (`stickJitter`, default 1% minimum
+  change per event) before they are published. Both are per-source options and
+  can be set to `0` for raw behaviour; one-sided triggers keep their full
+  travel. The dead zone rescales the remaining travel instead of clamping, so
+  there is no jump when the stick leaves it and full deflection still reaches
+  0/1. Centring is decided by the **control** (`axis-lx/ly/rx/ry`, wheel,
+  rudder), not by the shape of the value range, so pads that report a centred
+  stick as `0..255` with the rest at 128 are covered too. Filtering lives in
+  the shared connector layer, so all three backends behave identically.
+
+### Changed
+
+- The gamepad connector's status line now reports the effective axis filters
+  (e.g. `11 buttons, 8 axes, dead zone 8%, jitter 1%`), so whether a running
+  build filters its axes is visible in the UI instead of inferred from logs.
+
 ## [0.2.0] - 2026-12-14
 
 Game controllers on all three platforms, and three generic mapping features
@@ -14,8 +41,8 @@ every source benefits from.
 ### Added
 
 - **Game controller source (`gamepad`) on Linux, Windows and macOS**: any
-  controller — an 8BitDo pad on its 2.4 GHz dongle, an Xbox/DualSense pad, a
-  flight stick or a pedal set — as a full event source. One connector, native
+  controller - an 8BitDo pad on its 2.4 GHz dongle, an Xbox/DualSense pad, a
+  flight stick or a pedal set - as a full event source. One connector, native
   backends per platform: **evdev** (Linux, pure Go), **XInput** (Windows, pure
   Go via runtime DLL loading) and **IOKit HID** (macOS, CGO). Buttons
   (`btn-a`, `btn-lb`, `btn-up`…), sticks and triggers as normalized axes
@@ -27,7 +54,7 @@ every source benefits from.
   [internal/sources/gamepad/README.md](internal/sources/gamepad/README.md).
 - **Axis as a button (`trigger: threshold`)**: an analog control fires a press
   edge at `threshold.level` and a release edge at `level - hysteresis`, so
-  triggers/sticks can drive key-style actions without chatter. Generic — works
+  triggers/sticks can drive key-style actions without chatter. Generic - works
   for MIDI faders and encoders too.
 - **Virtual pages per source** (generic, any connector type): declare
   `pages: [main, fx, …]`, limit bindings with `page:`, and switch pages with

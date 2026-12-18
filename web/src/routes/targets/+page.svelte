@@ -32,17 +32,28 @@
     try {
       ifaces = (await api.interfaces()).interfaces;
     } catch (e) {
-      ifaceMsg = { text: e instanceof ApiError ? e.errors.join("; ") : String(e), ok: false };
+      ifaceMsg = {
+        text: e instanceof ApiError ? e.errors.join("; ") : String(e),
+        ok: false,
+      };
     }
   }
 
   function num(v: unknown): number | undefined {
-    return typeof v === "number" ? v : typeof v === "string" && v !== "" ? Number(v) : undefined;
+    return typeof v === "number"
+      ? v
+      : typeof v === "string" && v !== ""
+        ? Number(v)
+        : undefined;
   }
   function str(v: unknown): string {
     return typeof v === "string" ? v : "";
   }
-  function setOpt(obj: { options?: Record<string, unknown> }, name: string, value: unknown) {
+  function setOpt(
+    obj: { options?: Record<string, unknown> },
+    name: string,
+    value: unknown,
+  ) {
     obj.options = { ...(obj.options ?? {}), [name]: value };
   }
 
@@ -66,7 +77,10 @@
 
 <PageHeader title="Targets">
   <Button variant="primary" onclick={addTarget}>+ Add target</Button>
-  <LinkButton href={api.exportSectionURL("targets")} download="show-mapper-targets.yaml">
+  <LinkButton
+    href={api.exportSectionURL("targets")}
+    download="show-mapper-targets.yaml"
+  >
     ⭳ Export
   </LinkButton>
   <ImportButton onfile={(f) => d.importSection(f)} />
@@ -88,15 +102,22 @@
 
   {#if d.cfg.targets.length === 0}
     <EmptyState>
-      <p>No targets yet — targets receive actions (e.g. an OSC console).</p>
-      <Button variant="primary" onclick={addTarget}>+ Add your first target</Button>
+      <p>No targets yet - targets receive actions (e.g. an OSC console).</p>
+      <Button variant="primary" onclick={addTarget}>
+        + Add your first target
+      </Button>
     </EmptyState>
   {/if}
 
   {#each d.cfg.targets as t, i (i)}
     <Card title="Target">
       {#snippet actions()}
-        <Button variant="danger" onclick={() => d.cfg && d.cfg.targets.splice(i, 1)}>✕ remove</Button>
+        <Button
+          variant="danger"
+          onclick={() => d.cfg && d.cfg.targets.splice(i, 1)}
+        >
+          ✕ remove
+        </Button>
       {/snippet}
       <div class="rowline">
         <Field label="ID">
@@ -133,13 +154,23 @@
             {#if f.type === "number"}
               <NumberInput
                 value={num(t.options?.[f.name]) ?? num(f.default)}
-                oninput={(e: Event) => setOpt(t, f.name, Number((e.currentTarget as HTMLInputElement).value))}
+                oninput={(e: Event) =>
+                  setOpt(
+                    t,
+                    f.name,
+                    Number((e.currentTarget as HTMLInputElement).value),
+                  )}
               />
             {:else}
               <TextInput
                 value={str(t.options?.[f.name]) || str(f.default)}
                 placeholder={f.help ?? ""}
-                oninput={(e: Event) => setOpt(t, f.name, (e.currentTarget as HTMLInputElement).value)}
+                oninput={(e: Event) =>
+                  setOpt(
+                    t,
+                    f.name,
+                    (e.currentTarget as HTMLInputElement).value,
+                  )}
               />
             {/if}
           </Field>
@@ -154,13 +185,17 @@
     <Card title="Network interfaces">
       <table>
         <thead>
-          <tr><th>Name</th><th>IPv4</th><th>Up</th><th>Multicast</th><th>Notes</th></tr>
+          <tr>
+            <th>Name</th><th>IPv4</th><th>Up</th><th>Multicast</th><th>
+              Notes
+            </th>
+          </tr>
         </thead>
         <tbody>
           {#each ifaces as n (n.name)}
             <tr>
               <td class="mono">{n.name}</td>
-              <td class="mono">{n.ipv4.length ? n.ipv4.join(", ") : "—"}</td>
+              <td class="mono">{n.ipv4.length ? n.ipv4.join(", ") : "-"}</td>
               <td>{n.up ? "✓" : ""}</td>
               <td>{n.multicast ? "✓" : ""}</td>
               <td class="muted">{n.loopback ? "loopback" : ""}</td>
@@ -169,8 +204,8 @@
         </tbody>
       </table>
       <p class="muted">
-        Use an IPv4 address as a target's <code>localAddress</code> to pin its socket to that NIC.
-        Multiple target instances can bind different NICs simultaneously.
+        Use an IPv4 address as a target's <code>localAddress</code> to pin its socket
+        to that NIC. Multiple target instances can bind different NICs simultaneously.
       </p>
     </Card>
   {/if}

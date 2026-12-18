@@ -16,7 +16,7 @@
     try {
       live.update = await api.updateStatus();
     } catch {
-      /* updater not configured — fine */
+      /* updater not configured - fine */
     }
   });
 
@@ -73,9 +73,9 @@ Tip: use the built-in virtual Surface tab while developing without a CGO build/b
         Download &amp; install
       </Button>
       {#if live.update.latestURL}
-        <a href={live.update.latestURL} target="_blank" rel="noreferrer"
-          >release notes</a
-        >
+        <a href={live.update.latestURL} target="_blank" rel="noreferrer">
+          release notes
+        </a>
       {/if}
       <Msg msg={updateMsg} />
     </div>
@@ -86,7 +86,7 @@ Tip: use the built-in virtual Surface tab while developing without a CGO build/b
   <Card title="Connectors">
     {#if live.connectors.length === 0}
       <p class="muted">
-        No connectors configured yet — add some under
+        No connectors configured yet - add some under
         <a href="/sources">Sources</a> / <a href="/targets">Targets</a>. Tip for
         development without hardware: add a <code>sim</code> source and play on
         the
@@ -106,9 +106,9 @@ Tip: use the built-in virtual Surface tab while developing without a CGO build/b
               <td class="muted">{c.type}</td>
               <td>
                 <span class="mono">{c.status.state}</span>
-                {#if c.status.detail}<br /><span class="muted"
-                    >{c.status.detail}</span
-                  >{/if}
+                {#if c.status.detail}<br /><span class="muted">
+                    {c.status.detail}
+                  </span>{/if}
               </td>
             </tr>
           {/each}
@@ -120,7 +120,7 @@ Tip: use the built-in virtual Surface tab while developing without a CGO build/b
   <Card title="MIDI discovery">
     <p class="muted">
       Lists OS MIDI ports as seen by this build. Use a unique substring as
-      <code>device</code> in a source's options. (Needs a CGO build — release
+      <code>device</code> in a source's options. (Needs a CGO build - release
       binaries have it; during development without one, use the
       <a href="/surface">Surface</a> tab.)
     </p>
@@ -134,7 +134,7 @@ Tip: use the built-in virtual Surface tab while developing without a CGO build/b
 <Card title="Live activity">
   {#if live.ticker.length === 0}
     <p class="muted">
-      No events yet — press a button on your board or on the
+      No events yet - press a button on your board or on the
       <a href="/surface">Surface</a> tab.
     </p>
   {:else}

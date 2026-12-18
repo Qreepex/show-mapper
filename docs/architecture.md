@@ -17,10 +17,10 @@ all activity to the UI in realtime over WebSocket.
 Design goals, in order:
 
 0. **Core stays generic.** The top level knows *sources*, *targets*,
-   *bindings* — nothing about grandMA3, Akai, or Elgato. Every device- or
+   *bindings* - nothing about grandMA3, Akai, or Elgato. Every device- or
    console-specific thing (code + docs) lives inside a module directory.
-   **Module completeness rule:** the binary runs correctly with any subset —
-   even zero — of modules compiled in, and with any mix at runtime (e.g.
+   **Module completeness rule:** the binary runs correctly with any subset -
+   even zero - of modules compiled in, and with any mix at runtime (e.g.
    only `midi`, only `gma3`, or everything together). Modules register via
    `init()`; inclusion is an import list in `cmd/show-mapper/main.go`
    (**add a module = add one import; remove = delete one line**). We
@@ -29,7 +29,7 @@ Design goals, in order:
    single-binary distribution. The compiled-in inventory is visible at
    `/api/meta` (sourceTypes/targetTypes + presets per helper module); a
    config referencing a *not*-compiled module type degrades that one
-   instance to an error status — everything else keeps running
+   instance to an error status - everything else keeps running
    (tests: internal/core/modules_test.go).
 1. **Modularity** - new sources and new targets are plugins implementing tiny
    interfaces, discovered by registries; the UI learns about them via
@@ -143,7 +143,7 @@ One YAML file (`show-mapper.yaml`; probe order: `$SHOWMAPPER_CONFIG` →
 `./show-mapper.yaml` (working dir) → `show-mapper.yaml` in the **binary's
 directory** (portable double-click runs) → `$UserConfigDir/show-mapper/config.yaml`;
 `-config` flag overrides). **If none exists, a minimal starter config
-(version + http defaults, zero connectors) is auto-created** — at
+(version + http defaults, zero connectors) is auto-created** - at
 `PreferredCreatePath()` (first writable of env var → CWD → exe dir →
 user-config dir), so first runs go straight to the web UI. Edited by hand or
 via the UI; saving through the UI validates, persists atomically (tmp+rename,
@@ -181,13 +181,13 @@ id is renamed, so the warnings should stay rare.
 Every apply path validates → persists atomically → hot-reloads connectors:
 (a) UI save (`PUT /api/config`), (b) full YAML import/export via UI
 (`POST /api/config/import`, `GET /api/config/export`), (b2) **per-section**
-import/export — bindings, sources, targets and profiles are individually
+import/export - bindings, sources, targets and profiles are individually
 savable/exportable/importable
 (`GET /api/config/export/sections/{section}`, `POST /api/config/import/section`,
-upsert-by-id or replace) — and (c) hand edits of the
+upsert-by-id or replace) - and (c) hand edits of the
 file itself (fsnotify watcher, debounced, de-duplicated against our own
-saves). Saved YAML is normalized to 2-space indentation — same style as the
-examples — so hand-written entries never fight the writer’s formatting.
+saves). Saved YAML is normalized to 2-space indentation - same style as the
+examples - so hand-written entries never fight the writer’s formatting.
 
 ---
 
@@ -206,15 +206,16 @@ package's `init()`; `cmd/show-mapper/main.go` imports connectors explicitly
 Connectors stay 100% generic; *ecosystem conveniences* (like grandMA3's
 Go/Flash/Temp/On/Off vocabulary AND its `gma3` target type) ship as **helper
 modules** under `internal/helpers/<name>`. A helper module may register:
-- **action presets** (`core.RegisterActionPreset`) — 
+
+- **action presets** (`core.RegisterActionPreset`) -
   resolvable templates with parameter fields (`FieldSpec`s), scoped per target
   type (`TargetTypes`), e.g. only offered when a binding's target is `gma3`.
 - a **target type** from inside the module (`core.RegisterTarget("gma3", …)`)
-  — self-contained transport code; the generic connectors never name vendors.
+  - self-contained transport code; the generic connectors never name vendors.
 
 Presets are stored in bindings (`action: {type: preset, preset: id, params}`)
-and 
-**resolved at dispatch time** (`core/binding.go`) — the resolved result flows
+and
+**resolved at dispatch time** (`core/binding.go`) - the resolved result flows
 through the same press/release/toggle/hold/value machinery as hand-written
 actions. The UI adapts: bindings against such targets render the preset's
 fields instead of raw action forms ("generic / raw" stays available).
@@ -276,12 +277,12 @@ web/src/lib/ui/PreconfiguredMappings.svelte  ← Mappings page panel
 ### 5.4 Network plan (interfaces are user-configurable)
 
 - **OSC (implemented):** per-target `host`, `port`, `prefix` **and
-  `localAddress`** — the local IPv4/NIC the outgoing UDP socket binds to.
+  `localAddress`** - the local IPv4/NIC the outgoing UDP socket binds to.
   Machines with multiple NICs simply run several target instances with
-  different `localAddress` values — simultaneously. NIC discovery helper:
+  different `localAddress` values - simultaneously. NIC discovery helper:
   `GET /api/system/interfaces` (+ Settings UI listing).
 - **ArtNet/sACN (plan):** per-target NIC bind, universe/net/subnet, unicast
-  vs broadcast/multicast, priority (sACN), rate limiting — same instance
+  vs broadcast/multicast, priority (sACN), rate limiting - same instance
   pattern as OSC.
 - **Firewall cheat sheet:** OSC commonly UDP 8000/9000, Art-Net UDP 6454,
   sACN UDP 5568, show-mapper UI TCP 8484.
