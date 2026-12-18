@@ -57,6 +57,11 @@
         />
       {/if}
     </label>
+  {:else if pages.length === 0}
+    <span class="warn">
+      This source declares no pages - the switch does nothing. Add pages on the
+      Sources tab.
+    </span>
   {/if}
   <p class="muted hint">
     A page switch changes which page-limited bindings are live. Bindings without a

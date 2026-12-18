@@ -115,6 +115,13 @@ shadows a global one for the same source/control/trigger. The active page is
 part of `Snapshot()` and is broadcast as WS `source.page`; the UI can also set
 it directly (`client.page`).
 
+In the Mappings UI a page switch is picked from the **same action dropdown** as
+the target's normal actions ("⇄ Page switch …"), so it works on sources mapped
+to a helper module such as grandMA3 as well, and the form then offers
+"next page" / "previous page" / "go to page". **⇄ Add page switch** in the
+toolbar creates one in a single click (a source-local action, so it is the only
+thing you can map when no target exists yet).
+
 **Combinations:** `binding.requires: [control, …]` lists controls of the same
 source that must be held (pressed, or above their threshold) for the binding to
 fire. A binding whose conditions are met takes precedence over a plain binding
