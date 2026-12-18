@@ -5,6 +5,35 @@ All notable changes to show-mapper. Format follows
 [semantic versioning](https://semver.org/) (`vMAJOR.MINOR.PATCH`, pre-1.0:
 minor = features, patch = fixes).
 
+## [0.2.2] - 2026-12-18
+
+Page switches were implemented end to end but could not be reached from the
+Mappings editor as soon as the target shipped helper actions - which is the
+normal case for a grandMA3 setup.
+
+### Fixed
+
+- **Page switches can now be bound for every source, including grandMA3
+  targets.** The editor only offered `action.type: page` inside the raw action
+  form, and that form is never rendered for a target that ships helper actions
+  (`gma3`) - such a binding always stayed in the preset branch. The pages
+  existed, the page bar switched them, but no controller button could. The
+  action dropdown now lists **⇄ Page switch** next to the target's functions,
+  and the page form offers next / previous / go-to. Switching back to a
+  grandMA3 function works without re-picking a target.
+- Switching a binding's action type no longer leaves stale fields behind
+  (`preset`/`params`/`range` from the previous type were persisted to YAML and
+  reappeared when switching back).
+- The page-switch form now warns when the source declares no pages (the action
+  would silently do nothing).
+
+### Added
+
+- **⇄ Add page switch** on the Mappings page creates a "next page" binding in
+  one click. A page switch is handled by the conductor and needs no target, so
+  the editor also stops blocking itself when only sources are configured (it
+  previously demanded both a source and a target before showing anything).
+
 ## [0.2.1] - 2026-12-18
 
 A gamepad fix: analog axes no longer fire bindings on axes you are not moving.

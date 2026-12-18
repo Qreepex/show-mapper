@@ -179,18 +179,100 @@
   // action, so it is available for every binding regardless of target.
   const rawActionTypes: ActionType[] = ["command", "value", "fader", "page"];
 
+  const RAW_ACTION_LABELS: Record<string, string> = {
+    command: "command (address + string)",
+    value: "value (fixed number on press/release)",
+    fader: "fader (control value scaled)",
+    page: "⇄ Page switch (next / previous / go to)",
+  };
+
+  // Sentinel for the page switch inside the preset-capable action dropdown.
+  const PAGE_CHOICE = "__page";
+
+  /**
+   * Options of the single action dropdown. Targets with helper functions
+   * (e.g. grandMA3) list their presets; the page switch is appended in every
+   * case, because a page lives on the source and never needs a target.
+   */
+  function actionOptions(tpres: ActionPreset[]) {
+    if (tpres.length > 0) {
+      return [
+        ...tpres.map((p) => ({ value: p.id, label: p.label })),
+        { value: PAGE_CHOICE, label: RAW_ACTION_LABELS.page },
+      ];
+    }
+    return rawActionTypes.map((t) => ({ value: t, label: RAW_ACTION_LABELS[t] ?? t }));
+  }
+
+  /** Current value of the action dropdown for a binding. */
+  function actionChoice(b: Binding, tpres: ActionPreset[]): string {
+    if (b.action.type === "page") return tpres.length > 0 ? PAGE_CHOICE : "page";
+    if (b.action.type === "preset") return b.action.preset ?? "";
+    // A raw action on a preset-capable target is a transitional state: the
+    // dropdown shows "- pick a function -" instead of a foreign value.
+    return tpres.length > 0 ? "" : b.action.type;
+  }
+
+  function setActionChoice(b: Binding, v: string, tpres: ActionPreset[]) {
+    if (v === "page" || v === PAGE_CHOICE) {
+      setRawType(b, "page");
+      return;
+    }
+    if (v === "") {
+      setActionMode(b, "");
+      return;
+    }
+    if (tpres.length === 0 && rawActionTypes.includes(v as ActionType)) {
+      setRawType(b, v as ActionType);
+      return;
+    }
+    setActionMode(b, v);
+  }
+
+  /** Add a global "next page" binding - page switches need no target. */
+  function addPageSwitch() {
+    if (!d.cfg) return;
+    if (!d.cfg.bindings) d.cfg.bindings = [];
+    const src = d.cfg.sources[0];
+    if (!src) return;
+    d.cfg.bindings.push({
+      source: src.id,
+      control: "",
+      trigger: "pressed",
+      mode: "momentary",
+      // Kept so the card shows the same action list as its siblings (the
+      // page switch itself never sends anything to a target).
+      target: d.cfg.targets[0]?.id ?? "",
+      action: { type: "page", address: "", pageDelta: 1, valueType: "int" },
+    });
+  }
+
+  // Every switch builds a FRESH action object: a stale `preset`/`params` or
+  // `range` left over from the previous type would otherwise be persisted in
+  // the YAML and re-appear when switching back.
   function setRawType(b: Binding, t: ActionType) {
-    b.action.type = t;
+    const valueType = b.action.valueType ?? "int";
     if (t === "page") {
-      b.action.address = "";
-      b.action.command = "";
-      b.action.page = "";
-      b.action.pageDelta = 1;
+      b.action = { type: "page", address: "", pageDelta: 1, valueType };
+      // Keep b.target: a page switch does not use it, but the card keeps its
+      // target's action list (e.g. grandMA3 functions) so switching back stays
+      // possible without picking a target again.
       if (b.mode === "toggle") b.mode = "momentary";
-    } else {
-      b.action.page = "";
-      b.action.pageDelta = 0;
-      if (b.action.address === "") b.action.address = "/cmd";
+      return;
+    }
+    const address = b.action.address || "/cmd";
+    const command = b.action.command ?? "";
+    const releaseCommand = b.action.releaseCommand ?? "";
+    b.action = { type: t, address, command, releaseCommand, valueType };
+    if (t !== "command") {
+      delete b.action.command;
+      delete b.action.releaseCommand;
+    }
+    if (t === "value") {
+      b.action.pressValue = 1;
+      b.action.releaseValue = 0;
+    } else if (t === "fader") {
+      b.action.range = [0, 100];
     }
   }
 
@@ -283,6 +365,9 @@
 {:else}
   <SaveBar onsave={() => d.save()} msg={d.msg}>
     <Button onclick={addBinding}>+ Add binding</Button>
+    <Button onclick={addPageSwitch} title="Cycles this source's virtual page">
+      ⇄ Add page switch
+    </Button>
     <Button variant="primary" onclick={() => (showPresets = !showPresets)}>
       {showPresets ? "✕ Close preconfigured" : "⚡ Preconfigured mapping…"}
     </Button>
@@ -344,12 +429,22 @@
     />
   {/if}
 
-  {#if d.cfg.sources.length === 0 || d.cfg.targets.length === 0}
+  {#if d.cfg.sources.length === 0}
     <EmptyState>
       <p>
         You need at least one <a href="/sources">source</a> and one
         <a href="/targets">target</a> first.
       </p>
+    </EmptyState>
+  {:else if d.cfg.targets.length === 0}
+    <EmptyState>
+      <p>
+        No <a href="/targets">target</a> yet - only source-local page switches
+        can be mapped until one exists.
+      </p>
+      <Button variant="primary" onclick={addPageSwitch}>
+        ⇄ Add page switch
+      </Button>
     </EmptyState>
   {:else if d.cfg.bindings.length === 0}
     <EmptyState>
@@ -566,21 +661,53 @@
 
       <RequiresEditor binding={b} controls={controlsFor(b.source)} />
 
-      {#if isPageAction}
-        <PageActionEditor binding={b} pages={pagesOf(b.source)} />
-      {:else if tpres.length > 0}
-        <!-- target with helper actions (e.g. grandMA3): ONLY the functions form -->
-        <div class="rowline">
-          <Field label="Action (grandMA3)">
-            <SelectInput
-              value={b.action.type === "preset" ? (b.action.preset ?? "") : ""}
-              options={tpres.map((p) => ({ value: p.id, label: p.label }))}
-              allowEmpty="- pick a function -"
-              onchange={(e: Event) =>
-                setActionMode(b, (e.currentTarget as HTMLSelectElement).value)}
+      <!-- One action dropdown for every target: helper-module functions when
+           the target has them (e.g. grandMA3), raw types otherwise. The page
+           switch is always offered - it is handled by the conductor and needs
+           no target at all. -->
+      <div class="rowline">
+        <Field label={tpres.length > 0 ? "Action (grandMA3)" : "Action type"}>
+          <SelectInput
+            value={actionChoice(b, tpres)}
+            options={actionOptions(tpres)}
+            allowEmpty={tpres.length > 0 ? "- pick a function -" : false}
+            onchange={(e: Event) =>
+              setActionChoice(
+                b,
+                (e.currentTarget as HTMLSelectElement).value,
+                tpres,
+              )}
+          />
+        </Field>
+        {#if !isPageAction}
+          <Field label="Address" grow>
+            <TextInput
+              mono
+              value={b.action.address}
+              placeholder="/cmd, /Page1/Fader201, …"
+              oninput={(e: Event) => {
+                b.action.address = (e.currentTarget as HTMLInputElement).value;
+              }}
             />
           </Field>
-          {#if b.action.type === "preset" && b.action.preset}
+          <Field label="Value type">
+            <SelectInput
+              value={b.action.valueType ?? "int"}
+              options={["int", "float"]}
+              onchange={(e: Event) => {
+                b.action.valueType = (e.currentTarget as HTMLSelectElement)
+                  .value as "int" | "float";
+              }}
+            />
+          </Field>
+        {/if}
+      </div>
+
+      {#if isPageAction}
+        <PageActionEditor binding={b} pages={pagesOf(b.source)} />
+      {:else if b.action.type === "preset"}
+        {#if b.action.preset}
+          <div class="rowline">
             {#each presetById(b.action.preset)?.fields ?? [] as f (f.name)}
               <Field label={f.label} hint={f.help}>
                 {#if f.type === "number"}
@@ -607,128 +734,83 @@
                 {/if}
               </Field>
             {/each}
+          </div>
+          {#if presetById(b.action.preset)?.help}
+            <p class="muted">{presetById(b.action.preset)?.help}</p>
           {/if}
-        </div>
-        {#if b.action.type === "preset" && presetById(b.action.preset ?? "")?.help}
-          <p class="muted">{presetById(b.action.preset ?? "")?.help}</p>
-        {:else if b.action.type !== "preset"}
-          <p class="muted">
-            This binding uses a raw action against a grandMA3 target - pick a
-            grandMA3 function above.
-          </p>
         {/if}
-      {:else}
-        <!-- generic / raw action form (targets without helper functions) -->
+      {:else if b.action.type === "command"}
         <div class="rowline">
-          <Field label="Action type">
-            <SelectInput
-              value={b.action.type}
-              options={rawActionTypes}
-              onchange={(e: Event) => {
-                setRawType(
-                  b,
-                  (e.currentTarget as HTMLSelectElement).value as ActionType,
+          <Field label="Command (on press)" grow>
+            <TextInput
+              mono
+              value={b.action.command ?? ""}
+              placeholder="Go Executor 1.201"
+              oninput={(e: Event) => {
+                b.action.command = (e.currentTarget as HTMLInputElement).value;
+              }}
+            />
+          </Field>
+          <Field label="Command (on release, optional)" grow>
+            <TextInput
+              mono
+              value={b.action.releaseCommand ?? ""}
+              oninput={(e: Event) => {
+                b.action.releaseCommand = (
+                  e.currentTarget as HTMLInputElement
+                ).value;
+              }}
+            />
+          </Field>
+        </div>
+      {:else if b.action.type === "value"}
+        <div class="rowline">
+          <Field label="Press value">
+            <NumberInput
+              value={b.action.pressValue ?? 1}
+              oninput={(e: Event) => {
+                b.action.pressValue = Number(
+                  (e.currentTarget as HTMLInputElement).value,
                 );
               }}
             />
           </Field>
-          <Field label="Address" grow>
-            <TextInput
-              mono
-              value={b.action.address}
-              placeholder="/cmd, /Page1/Fader201, …"
+          <Field label="Release value">
+            <NumberInput
+              value={b.action.releaseValue ?? 0}
               oninput={(e: Event) => {
-                b.action.address = (e.currentTarget as HTMLInputElement).value;
-              }}
-            />
-          </Field>
-          <Field label="Value type">
-            <SelectInput
-              value={b.action.valueType ?? "int"}
-              options={["int", "float"]}
-              onchange={(e: Event) => {
-                b.action.valueType = (e.currentTarget as HTMLSelectElement)
-                  .value as "int" | "float";
+                b.action.releaseValue = Number(
+                  (e.currentTarget as HTMLInputElement).value,
+                );
               }}
             />
           </Field>
         </div>
-
-        {#if b.action.type === "command"}
-          <div class="rowline">
-            <Field label="Command (on press)" grow>
-              <TextInput
-                mono
-                value={b.action.command ?? ""}
-                placeholder="Go Executor 1.201"
-                oninput={(e: Event) => {
-                  b.action.command = (
-                    e.currentTarget as HTMLInputElement
-                  ).value;
-                }}
-              />
-            </Field>
-            <Field label="Command (on release, optional)" grow>
-              <TextInput
-                mono
-                value={b.action.releaseCommand ?? ""}
-                oninput={(e: Event) => {
-                  b.action.releaseCommand = (
-                    e.currentTarget as HTMLInputElement
-                  ).value;
-                }}
-              />
-            </Field>
-          </div>
-        {:else if b.action.type === "value"}
-          <div class="rowline">
-            <Field label="Press value">
-              <NumberInput
-                value={b.action.pressValue ?? 1}
-                oninput={(e: Event) => {
-                  b.action.pressValue = Number(
-                    (e.currentTarget as HTMLInputElement).value,
-                  );
-                }}
-              />
-            </Field>
-            <Field label="Release value">
-              <NumberInput
-                value={b.action.releaseValue ?? 0}
-                oninput={(e: Event) => {
-                  b.action.releaseValue = Number(
-                    (e.currentTarget as HTMLInputElement).value,
-                  );
-                }}
-              />
-            </Field>
-          </div>
-        {:else if b.action.type === "fader"}
-          <div class="rowline">
-            <Field label="Range min">
-              <NumberInput
-                value={b.action.range?.[0] ?? 0}
-                oninput={(e: Event) => {
-                  b.action.range = [
-                    Number((e.currentTarget as HTMLInputElement).value),
-                    b.action.range?.[1] ?? 100,
-                  ];
-                }}
-              />
-            </Field>
-            <Field label="Range max">
-              <NumberInput
-                value={b.action.range?.[1] ?? 100}
-                oninput={(e: Event) => {
-                  b.action.range = [
-                    b.action.range?.[0] ?? 0,
-                    Number((e.currentTarget as HTMLInputElement).value),
-                  ];
-                }}
-              />
-            </Field>
-          </div>
-        {/if}
+      {:else if b.action.type === "fader"}
+        <div class="rowline">
+          <Field label="Range min">
+            <NumberInput
+              value={b.action.range?.[0] ?? 0}
+              oninput={(e: Event) => {
+                b.action.range = [
+                  Number((e.currentTarget as HTMLInputElement).value),
+                  b.action.range?.[1] ?? 100,
+                ];
+              }}
+            />
+          </Field>
+          <Field label="Range max">
+            <NumberInput
+              value={b.action.range?.[1] ?? 100}
+              oninput={(e: Event) => {
+                b.action.range = [
+                  b.action.range?.[0] ?? 0,
+                  Number((e.currentTarget as HTMLInputElement).value),
+                ];
+              }}
+            />
+          </Field>
+        </div>
       {/if}
 
       {#if b.mode === "toggle" && !isPageAction}
