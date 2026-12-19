@@ -36,7 +36,13 @@ contract; change code + types (`web/src/lib/types.ts`) + this doc together.
   same-origin and vite proxies `/ws` in dev, so nothing to configure.
 - On connect the server immediately sends **`state.snapshot`**:
   `{version, commit, connectors[], config}`.
-- Slow consumers are dropped (bounded per-client queue).
+- Slow consumers are dropped (bounded per-client queue, 128 frames).
+- Liveness: the server pings every 30 s; a client that does not answer within
+  10 s is disconnected. On reconnecting, a client simply gets a fresh
+  `state.snapshot`, so the UI can treat a drop as "reconnect and resync".
+- A handler error never closes the socket silently: REST failures are JSON
+  `{ok:false, errors:[…]}` with a real status code, including internal errors
+  (500) - the UI can show them.
 
 ### Server → client message types
 
