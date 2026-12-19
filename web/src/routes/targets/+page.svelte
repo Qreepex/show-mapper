@@ -1,21 +1,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, ApiError } from "$lib/api";
-  import { ConfigDraft } from "$lib/draft.svelte";
-  import type { NICInfo } from "$lib/types";
-  import Card from "$lib/ui/Card.svelte";
-  import PageHeader from "$lib/ui/PageHeader.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import LinkButton from "$lib/ui/LinkButton.svelte";
-  import ImportButton from "$lib/ui/ImportButton.svelte";
-  import SaveBar from "$lib/ui/SaveBar.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import TextInput from "$lib/ui/TextInput.svelte";
-  import NumberInput from "$lib/ui/NumberInput.svelte";
-  import SelectInput from "$lib/ui/SelectInput.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import Msg from "$lib/ui/Msg.svelte";
-  import WarningBanner from "$lib/ui/WarningBanner.svelte";
+  import { api, ApiError } from "#lib/api.js";
+  import { ConfigDraft } from "#lib/draft.svelte.js";
+  import type { NICInfo } from "#lib/types.js";
+  import Card from "#lib/ui/Card.svelte";
+  import PageHeader from "#lib/ui/PageHeader.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import LinkButton from "#lib/ui/LinkButton.svelte";
+  import ImportButton from "#lib/ui/ImportButton.svelte";
+  import SaveBar from "#lib/ui/SaveBar.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import TextInput from "#lib/ui/TextInput.svelte";
+  import NumberInput from "#lib/ui/NumberInput.svelte";
+  import SelectInput from "#lib/ui/SelectInput.svelte";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import Msg from "#lib/ui/Msg.svelte";
+  import WarningBanner from "#lib/ui/WarningBanner.svelte";
 
   const d = new ConfigDraft();
   onMount(() => d.init());

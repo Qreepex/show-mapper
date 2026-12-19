@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { live } from "$lib/ws.svelte";
+  import { live } from "#lib/ws.svelte.js";
   import Badge from "./Badge.svelte";
 
   const routes = [

@@ -55,7 +55,7 @@ from Windows.
 ## Quick start (developer)
 
 ```bash
-# prerequisites: Go 1.24+, Node 22+; a C++ toolchain only for MIDI-enabled builds:
+# prerequisites: Go 1.24+, Node 22.17+; a C++ toolchain only for MIDI-enabled builds:
 #   Linux/WSL: sudo apt-get install -y build-essential libasound2-dev pkg-config
 #   macOS:     Xcode command line tools (xcode-select --install)
 #   Windows:   winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT   (or: choco install mingw)

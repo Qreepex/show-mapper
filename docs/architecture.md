@@ -311,10 +311,14 @@ config/UI - the same runtime `Profile` object is built from both sources.
   `make types` → `web/src/lib/generated/*`). Hand-written UI-only helpers
   live in `web/src/lib/types.ts`. CI fails if generated files went stale.
 - **Svelte 5 SPA** (runes only; enforced by project policy + svelte-check),
-  SvelteKit with `@sveltejs/adapter-static`, `ssr=false`, `prerender=true`,
+  SvelteKit 3 with `@sveltejs/adapter-static`, `ssr=false`, `prerender=true`,
   fallback `200.html`. Build output lands in `internal/server/dist/` and is
   embedded by `go:embed`. Committed placeholders let plain `go build` work
   on a fresh clone; CI builds the SPA first.
+- **Kit 3 config lives in `web/vite.config.ts`** (`sveltekit({...})`) - there
+  is no `svelte.config.js` anymore. Internal imports use subpath imports
+  (`#lib/...`, mapped in `web/package.json`) instead of the removed `$lib`
+  alias; subpath imports need explicit extensions (`#lib/types.js`).
 - **Realtime state**: `web/src/lib/ws.svelte.ts` - a runes class mirroring
   connection state, snapshot, connector statuses and the event ticker;
   auto-reconnect with backoff.

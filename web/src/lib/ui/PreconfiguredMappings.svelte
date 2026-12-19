@@ -3,9 +3,9 @@
   // bindings: pick source + target + template, fill in its fields, preview,
   // apply. Expansion happens server-side (/api/templates/expand) so the
   // profile auto-detection and placeholder rules live in exactly one place.
-  import { api, ApiError } from "$lib/api";
-  import { controlsFor } from "$lib/controls";
-  import { live } from "$lib/ws.svelte";
+  import { api, ApiError } from "#lib/api.js";
+  import { controlsFor } from "#lib/controls.js";
+  import { live } from "#lib/ws.svelte.js";
   import type {
     Binding,
     BindingTemplate,
@@ -13,7 +13,7 @@
     Config,
     ControlKind,
     Meta,
-  } from "$lib/types";
+  } from "#lib/types.js";
   import Button from "./Button.svelte";
   import Card from "./Card.svelte";
   import Field from "./Field.svelte";

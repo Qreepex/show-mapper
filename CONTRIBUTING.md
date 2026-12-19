@@ -5,7 +5,7 @@ rules live in [AGENTS.md](AGENTS.md) and [docs/architecture.md](docs/architectur
 
 ## Setup
 
-Prereqs: **Go 1.24+**, **Node 22+**, git-bash (Windows) or any bash.
+Prereqs: **Go 1.24+**, **Node 22.17+**, git-bash (Windows) or any bash.
 For MIDI-enabled builds additionally a C/C++ toolchain -
 see [docs/releasing.md](docs/releasing.md#build-prerequisites-per-os).
 

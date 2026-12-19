@@ -1,37 +1,37 @@
 <script lang="ts">
-  import { api } from "$lib/api";
+  import { api } from "#lib/api.js";
   import {
     controlsFor as resolveControls,
     triggersForKind,
-  } from "$lib/controls";
-  import { ConfigDraft } from "$lib/draft.svelte";
-  import { LED_COLORS, LED_MODES } from "$lib/options";
+  } from "#lib/controls.js";
+  import { ConfigDraft } from "#lib/draft.svelte.js";
+  import { LED_COLORS, LED_MODES } from "#lib/options.js";
   import type {
     ActionPreset,
     ActionType,
     Binding,
     Mode,
     Trigger,
-  } from "$lib/types";
-  import BulkAssign from "$lib/ui/BulkAssign.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import CheckboxInput from "$lib/ui/CheckboxInput.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import ImportButton from "$lib/ui/ImportButton.svelte";
-  import LinkButton from "$lib/ui/LinkButton.svelte";
-  import NumberInput from "$lib/ui/NumberInput.svelte";
-  import PageActionEditor from "$lib/ui/PageActionEditor.svelte";
-  import PageBar from "$lib/ui/PageBar.svelte";
-  import PageHeader from "$lib/ui/PageHeader.svelte";
-  import PreconfiguredMappings from "$lib/ui/PreconfiguredMappings.svelte";
-  import RequiresEditor from "$lib/ui/RequiresEditor.svelte";
-  import SaveBar from "$lib/ui/SaveBar.svelte";
-  import SelectInput from "$lib/ui/SelectInput.svelte";
-  import TextInput from "$lib/ui/TextInput.svelte";
-  import ThresholdEditor from "$lib/ui/ThresholdEditor.svelte";
-  import WarningBanner from "$lib/ui/WarningBanner.svelte";
+  } from "#lib/types.js";
+  import BulkAssign from "#lib/ui/BulkAssign.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import CheckboxInput from "#lib/ui/CheckboxInput.svelte";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import ImportButton from "#lib/ui/ImportButton.svelte";
+  import LinkButton from "#lib/ui/LinkButton.svelte";
+  import NumberInput from "#lib/ui/NumberInput.svelte";
+  import PageActionEditor from "#lib/ui/PageActionEditor.svelte";
+  import PageBar from "#lib/ui/PageBar.svelte";
+  import PageHeader from "#lib/ui/PageHeader.svelte";
+  import PreconfiguredMappings from "#lib/ui/PreconfiguredMappings.svelte";
+  import RequiresEditor from "#lib/ui/RequiresEditor.svelte";
+  import SaveBar from "#lib/ui/SaveBar.svelte";
+  import SelectInput from "#lib/ui/SelectInput.svelte";
+  import TextInput from "#lib/ui/TextInput.svelte";
+  import ThresholdEditor from "#lib/ui/ThresholdEditor.svelte";
+  import WarningBanner from "#lib/ui/WarningBanner.svelte";
   import { onMount } from "svelte";
 
   const d = new ConfigDraft();

@@ -3,10 +3,10 @@
   // controls (same source) that must be down for this binding to fire.
   // This is the "if button A is pressed and then Y is pressed, do something
   // different" feature, expressed as data the conductor evaluates at dispatch.
-  import type { Binding } from "$lib/types";
+  import type { Binding } from "#lib/types.js";
   import Button from "./Button.svelte";
   import SelectInput from "./SelectInput.svelte";
-  import type { ControlOpt } from "$lib/controls";
+  import type { ControlOpt } from "#lib/controls.js";
 
   let {
     binding,

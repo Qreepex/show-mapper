@@ -3,7 +3,7 @@
   // *live* page by hand (the conductor also switches it from bindings). It is
   // used in the Sources editor (configure) and the Surface/Dashboard views
   // (play). Shared state comes from the WS snapshot, so nothing is duplicated.
-  import { live } from "$lib/ws.svelte";
+  import { live } from "#lib/ws.svelte.js";
 
   let {
     source,

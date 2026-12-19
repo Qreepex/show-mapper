@@ -1,5 +1,5 @@
 # show-mapper - developer quick commands. Works in bash (Linux/macOS/git-bash).
-# Requires: Go 1.24+, Node 22+ (web/), and for MIDI-enabled builds a C++
+# Requires: Go 1.24+, Node 22.17+ (web/), and for MIDI-enabled builds a C++
 # toolchain (see docs/releasing.md).
 
 MODULE   := github.com/Qreepex/show-mapper
