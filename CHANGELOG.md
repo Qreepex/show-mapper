@@ -5,6 +5,33 @@ All notable changes to show-mapper. Format follows
 [semantic versioning](https://semver.org/) (`vMAJOR.MINOR.PATCH`, pre-1.0:
 minor = features, patch = fixes).
 
+## [0.2.4] - 2026-12-19
+
+A process release: the project's contribution rules are now written down and
+enforced by the PR template, instead of existing only as a one-line note in
+`docs/releasing.md`. Documentation only - no code, schema or wire change, so an
+in-place self-update is safe.
+
+### Documentation
+
+- **Feature-branch + PR workflow is now mandatory and documented for every
+  audience.** All changes go through a typed feature branch
+  (`feat/`, `fix/`, `docs/`, `chore/`, `deps/`), split into reasonable
+  self-contained commits, then a PR that is squash-merged only when CI is
+  green. Direct commits or pushes to `main` are not allowed; the sole exception
+  is an urgent revert that cannot wait for review. Previously this lived in a
+  single sentence under `docs/releasing.md` and was absent from the agent
+  instructions entirely.
+- **Releasing is a separate, explicitly requested step.** Merging a PR never
+  implies a release: a tag push fires the five-platform release workflow and
+  publishes publicly. `AGENTS.md`, `CONTRIBUTING.md` and
+  `.github/PULL_REQUEST_TEMPLATE.md` now say so, and `docs/releasing.md` grew a
+  step-by-step release checklist (verify, bump stale workflow pins, changelog
+  commit, tag, then verify the published artifacts rather than trusting green
+  CI).
+- `docs/releasing.md`'s two-line Branching note was expanded into a full
+  workflow section with a concrete command loop.
+
 ## [0.2.3] - 2026-12-19
 
 A maintenance release: the whole web toolchain moved up a major generation,
