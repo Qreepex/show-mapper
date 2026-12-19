@@ -5,6 +5,47 @@ All notable changes to show-mapper. Format follows
 [semantic versioning](https://semver.org/) (`vMAJOR.MINOR.PATCH`, pre-1.0:
 minor = features, patch = fixes).
 
+## [0.2.3] - 2026-12-19
+
+A maintenance release: the whole web toolchain moved up a major generation,
+and the dependency upgrades that could not land one-by-one (they were
+mutually incompatible) went in together. No behaviour change - the UI, the
+wire protocol, the config format and the release asset naming are untouched,
+so an in-place self-update is safe.
+
+### Changed
+
+- **Web toolchain upgraded two majors: SvelteKit 2 → 3, Vite 6 → 8,
+  `@sveltejs/adapter-static` 3 → 4, `@sveltejs/vite-plugin-svelte` 5 → 7,
+  TypeScript 5.9 → 7.1** (plus Svelte 5.61.1 and svelte-check 4.8.1). These
+  arrived as four separate dependency bumps that could not be merged on their
+  own: Vite 8 needs vite-plugin-svelte 7, adapter-static 4 needs SvelteKit 3,
+  and TypeScript 7 is outside SvelteKit 2's supported range. They are now one
+  coordinated upgrade instead of a permanently red dependency queue.
+- **SvelteKit 3 config moved out of `svelte.config.js`** into `vite.config.ts`
+  via `sveltekit({ ... })`; the file is gone. Kit 3 also dropped the `$lib`
+  alias, so the UI's internal imports use Node subpath imports (`#lib/*`,
+  mapped in `web/package.json`) instead. Contributor-facing only: the built
+  SPA and everything the backend serves are unchanged.
+- **Node 22.17+ is now required to build the UI** (SvelteKit 3's minimum); CI
+  and the release workflow use Node 24. Runtime users are unaffected - the
+  built SPA ships inside the binary.
+
+### Fixed
+
+- **Clears the outstanding web dependency advisories, including a
+  high-severity SvelteKit one** (untrusted-site open redirect via enhanced
+  form submission, plus XSS/DoS/privacy advisories and a vulnerable `cookie`
+  dependency). SvelteKit 2 could not pick these fixes up; `npm audit` now
+  reports 0 vulnerabilities.
+
+### Documentation
+
+- `docs/architecture.md` §6 documents the SvelteKit 3 config location and the
+  `#lib` subpath-import convention (including the explicit extensions the Node
+  resolver requires), and the Node prerequisite is updated in `README.md`,
+  `CONTRIBUTING.md` and the `Makefile`.
+
 ## [0.2.2] - 2026-12-18
 
 Page switches were implemented end to end but could not be reached from the
