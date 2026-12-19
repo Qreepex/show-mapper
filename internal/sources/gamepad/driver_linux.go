@@ -5,6 +5,7 @@ package gamepad
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"unsafe"
 
 	"github.com/Qreepex/show-mapper/internal/core"
+	"github.com/Qreepex/show-mapper/internal/safe"
 )
 
 // This file is the Linux evdev backend. Everything is pure Go: ioctls and the
@@ -308,7 +310,7 @@ func (evdevHW) Open(req OpenRequest, onEvent func(RawEvent)) (Conn, error) {
 		done:     make(chan struct{}),
 	}
 
-	go conn.readLoop(onEvent)
+	safe.Go(slog.Default(), "gamepad read loop", func() { conn.readLoop(onEvent) })
 	return conn, nil
 }
 

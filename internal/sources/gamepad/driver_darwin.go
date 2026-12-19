@@ -222,11 +222,13 @@ import "C"
 
 import (
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 	"unsafe"
 
 	"github.com/Qreepex/show-mapper/internal/core"
+	"github.com/Qreepex/show-mapper/internal/safe"
 )
 
 func NewHW() (HW, error) { return iokitHW{}, nil }
@@ -342,7 +344,7 @@ func (iokitHW) Open(req OpenRequest, onEvent func(RawEvent)) (Conn, error) {
 		controls: standardControls(),
 		done:     make(chan struct{}),
 	}
-	go conn.pump(onEvent)
+	safe.Go(slog.Default(), "gamepad pump", func() { conn.pump(onEvent) })
 	return conn, nil
 }
 

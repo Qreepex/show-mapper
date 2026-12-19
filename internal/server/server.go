@@ -20,6 +20,7 @@ import (
 
 	"github.com/Qreepex/show-mapper/internal/config"
 	"github.com/Qreepex/show-mapper/internal/core"
+	"github.com/Qreepex/show-mapper/internal/safe"
 	"github.com/Qreepex/show-mapper/internal/updater"
 	"github.com/Qreepex/show-mapper/internal/version"
 )
@@ -66,7 +67,7 @@ func New(cfgFile *config.File, cond *core.Conductor, hub *Hub) *Server {
 
 	s.http = &http.Server{
 		Addr:              cfg.HTTP.Listen,
-		Handler:           logRequests(mux),
+		Handler:           recoverPanics(logRequests(mux)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	return s
@@ -245,13 +246,29 @@ func (s *Server) applyNewConfig(cfg config.Config) error {
 	if err := config.Normalize(&cfg); err != nil {
 		return err
 	}
-	s.cfgFile.Set(cfg)
-	if err := s.cfgFile.Save(); err != nil {
-		return fmt.Errorf("saving: %w", err)
+	prev := s.cfgFile.Get()
+	// Reload first: it validates and restarts instances. If it fails, neither
+	// the file nor the in-memory config has changed, so a bad save cannot
+	// leave the running config and the file disagreeing at show time.
+	reload := func(c config.Config) error {
+		return safe.Result(slog.Default(), "conductor reload", func() error {
+			return s.cond.Reload(c)
+		})
 	}
-	if err := s.cond.Reload(cfg); err != nil {
+	if err := reload(cfg); err != nil {
 		return err
 	}
+	s.cfgFile.Set(cfg)
+	if err := s.cfgFile.Save(); err != nil {
+		// Roll the runtime back so it keeps matching the file on disk: a
+		// show must never run a config the operator cannot see in the file.
+		if rbErr := reload(prev); rbErr != nil {
+			slog.Error("config rollback after failed save also failed", "err", rbErr)
+		}
+		s.cfgFile.Set(prev)
+		return fmt.Errorf("saving: %w", err)
+	}
+	// Broadcast the canonical form (defaults applied) so clients and disk agree.
 	s.hub.Broadcast("config.updated", cfg)
 	return nil
 }
@@ -740,6 +757,49 @@ func containsStr(list []string, s string) bool {
 	}
 	return false
 }
+
+// recoverPanics turns a handler panic into a 500 instead of a dropped
+// connection. net/http already recovers per connection, but it kills the
+// socket without telling the UI what happened, and it logs the raw stack to
+// the process log. show-mapper runs unattended during shows: a broken
+// handler must degrade to one failed request.
+func recoverPanics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rw := &statusRecorder{ResponseWriter: w}
+		defer func() {
+			if rec := recover(); rec != nil {
+				safe.Report(slog.Default(), r.Method+" "+r.URL.Path, rec)
+				if !rw.wrote {
+					// Nothing sent yet: answer with a proper JSON error the UI
+					// can display instead of a truncated response.
+					writeError(rw, http.StatusInternalServerError, fmt.Errorf("internal error: %v", rec))
+				}
+			}
+		}()
+		next.ServeHTTP(rw, r)
+	})
+}
+
+// statusRecorder remembers whether the handler already started the response,
+// so the panic handler does not write a second status line.
+type statusRecorder struct {
+	http.ResponseWriter
+	wrote bool
+}
+
+func (s *statusRecorder) WriteHeader(status int) {
+	s.wrote = true
+	s.ResponseWriter.WriteHeader(status)
+}
+
+func (s *statusRecorder) Write(b []byte) (int, error) {
+	s.wrote = true
+	return s.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer (needed by
+// the WebSocket handler, which hijacks the connection).
+func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

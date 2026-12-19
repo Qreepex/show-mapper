@@ -25,6 +25,7 @@ import (
 
 	"github.com/Qreepex/show-mapper/internal/config"
 	"github.com/Qreepex/show-mapper/internal/core"
+	"github.com/Qreepex/show-mapper/internal/safe"
 	"github.com/Qreepex/show-mapper/internal/server"
 	"github.com/Qreepex/show-mapper/internal/version"
 
@@ -146,11 +147,14 @@ func cmdServe(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	go cond.Run(ctx)
+	// The conductor is the heart of the show: if it ever panicked, the process
+	// would die mid-show. Contain it (it survives its own instance panics
+	// internally; this is the last line of defense).
+	safe.Go(slog.Default(), "conductor", func() { cond.Run(ctx) })
 
 	// Optional startup update check (updates.autoCheck).
 	if u := cfg.Updates; u != nil && u.AutoCheck && u.Repo != "" {
-		go func() {
+		safe.Go(slog.Default(), "update check", func() {
 			st := srv.CheckForUpdate()
 			switch {
 			case st.Available:
@@ -158,26 +162,28 @@ func cmdServe(args []string) int {
 			case st.Error != "":
 				slog.Debug("update check failed", "err", st.Error)
 			}
-		}()
+		})
 	}
 
 	// Hot-reload on hand edits of the config file (docs/architecture.md §4).
-	go watchConfig(ctx, cfgFile.Path, func() {
-		fresh, err := config.LoadPath(cfgFile.Path)
-		if err != nil {
-			slog.Warn("config file changed but failed to load", "err", err)
-			return
-		}
-		if config.Equal(cfgFile.Get(), fresh.Get()) {
-			return // our own Save() — already applied
-		}
-		if err := cond.Reload(fresh.Get()); err != nil {
-			slog.Warn("config reload failed", "err", err)
-			return
-		}
-		cfgFile.Set(fresh.Get())
-		slog.Info("config reloaded from disk", "path", cfgFile.Path)
-		hub.Broadcast("config.updated", fresh.Get())
+	safe.Go(slog.Default(), "config watcher", func() {
+		watchConfig(ctx, cfgFile.Path, func() {
+			fresh, err := config.LoadPath(cfgFile.Path)
+			if err != nil {
+				slog.Warn("config file changed but failed to load", "err", err)
+				return
+			}
+			if config.Equal(cfgFile.Get(), fresh.Get()) {
+				return // our own Save() — already applied
+			}
+			if err := cond.Reload(fresh.Get()); err != nil {
+				slog.Warn("config reload failed", "err", err)
+				return
+			}
+			cfgFile.Set(fresh.Get())
+			slog.Info("config reloaded from disk", "path", cfgFile.Path)
+			hub.Broadcast("config.updated", fresh.Get())
+		})
 	})
 
 	if err := srv.Run(ctx); err != nil {

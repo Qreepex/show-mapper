@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Qreepex/show-mapper/internal/config"
+	"github.com/Qreepex/show-mapper/internal/safe"
 )
 
 // ---------------------------------------------------------------------------
@@ -41,6 +42,18 @@ type Conductor struct {
 	parentCtx context.Context
 	wg        sync.WaitGroup
 
+	// running is set once Run() has started the instance loops. A Reload
+	// before that must only swap the config: spawning instances early would
+	// orphan them (Run's rebuild replaces the instance maps), and orphaned
+	// goroutines make every later shutdown wait forever.
+	running bool
+
+	// reloadMu serializes teardown + rebuild. Without it two concurrent
+	// Reload() calls (a UI save racing the fs-watcher reload) could run
+	// wg.Add concurrently with wg.Wait, which panics inside the runtime
+	// ("WaitGroup misuse") and would kill the process mid-show.
+	reloadMu sync.Mutex
+
 	reconnectEvery time.Duration
 }
 
@@ -73,11 +86,14 @@ func (c *Conductor) Config() config.Config {
 
 // Run starts all instances and blocks until ctx is cancelled.
 func (c *Conductor) Run(ctx context.Context) {
+	c.reloadMu.Lock()
+	c.mu.Lock()
 	c.parentCtx = ctx
 	c.ctx, c.cancel = context.WithCancel(ctx)
-	c.mu.Lock()
+	c.running = true
 	c.rebuildLocked()
 	c.mu.Unlock()
+	c.reloadMu.Unlock()
 
 	<-ctx.Done()
 	c.shutdownInstances()
@@ -86,8 +102,11 @@ func (c *Conductor) Run(ctx context.Context) {
 
 // Stop cancels the internal context (used after Reload-less shutdown).
 func (c *Conductor) Stop() {
-	if c.cancel != nil {
-		c.cancel()
+	c.mu.Lock()
+	cancel := c.cancel
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
 	}
 }
 
@@ -96,9 +115,14 @@ func (c *Conductor) Reload(cfg config.Config) error {
 	if err := cfg.Validate(); err != nil {
 		return fmt.Errorf("invalid config: %w", err)
 	}
+	c.reloadMu.Lock()
+	defer c.reloadMu.Unlock()
+
+	// Tear down outside c.mu (connector Close/Connect can block), then swap.
+	c.shutdownInstancesLocked()
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.shutdownInstancesLocked()
 	c.cfg = cfg
 	c.toggles = map[string]bool{}
 	c.pages = map[string]string{}
@@ -147,13 +171,25 @@ func (c *Conductor) rebuildLocked() {
 		}
 	}
 
+	if !c.running {
+		// Run() has not started yet (config edited before serve, or a
+		// programmatic Reload on a fresh conductor). Instances are created
+		// lazily by Run's rebuild so no goroutine is ever orphaned.
+		slog.Info("conductor configured (not started yet)",
+			"sources", len(c.sources), "targets", len(c.targets), "bindings", len(c.cfg.Bindings))
+		return
+	}
+	// ctx is captured here: instance goroutines must never read c.ctx (a
+	// Reload replaces it, and an unsynchronized read is a data race that can
+	// leave a goroutine waiting on the wrong context forever).
+	ctx := c.ctx
 	for id, src := range c.sources {
 		c.wg.Add(1)
-		go c.runSourceInstance(id, src)
+		go c.runSourceInstance(id, src, ctx)
 	}
 	for id, tgt := range c.targets {
 		c.wg.Add(1)
-		go c.runTargetInstance(id, tgt)
+		go c.runTargetInstance(id, tgt, ctx)
 	}
 	slog.Info("conductor (re)built",
 		"sources", len(c.sources), "targets", len(c.targets), "bindings", len(c.cfg.Bindings))
@@ -161,7 +197,7 @@ func (c *Conductor) rebuildLocked() {
 
 // runSourceInstance connects (with retry/backoff) and pumps events until
 // the conductor is shut down.
-func (c *Conductor) runSourceInstance(id string, src Source) {
+func (c *Conductor) runSourceInstance(id string, src Source, ctx context.Context) {
 	defer c.wg.Done()
 	defer func() {
 		if r := recover(); r != nil {
@@ -182,16 +218,16 @@ func (c *Conductor) runSourceInstance(id string, src Source) {
 
 	setStatus(Status{State: StateConnecting})
 	for {
-		if err := src.Connect(c.ctx); err != nil {
+		if err := src.Connect(ctx); err != nil {
 			setStatus(Status{State: StateError, Detail: err.Error()})
 			if IsPermanent(err) {
 				log.Error("permanent connect failure (no retry)", "err", err)
-				<-c.ctx.Done()
+				<-ctx.Done()
 				return
 			}
 			log.Warn("connect failed, retrying", "err", err, "retryIn", c.reconnectEvery)
 			select {
-			case <-c.ctx.Done():
+			case <-ctx.Done():
 				return
 			case <-time.After(c.reconnectEvery):
 				continue
@@ -205,18 +241,23 @@ func (c *Conductor) runSourceInstance(id string, src Source) {
 	events := src.Events()
 	for {
 		select {
-		case <-c.ctx.Done():
+		case <-ctx.Done():
 			return
 		case ev, ok := <-events:
 			if !ok {
 				return
 			}
-			c.handleEvent(ev, src)
+			// One malformed event must never stop the source pump (or crash
+			// the process): log it and keep the board live.
+			_ = safe.Result(log, "source event dispatch", func() error {
+				c.handleEvent(ev, src)
+				return nil
+			})
 		}
 	}
 }
 
-func (c *Conductor) runTargetInstance(id string, tgt Target) {
+func (c *Conductor) runTargetInstance(id string, tgt Target, ctx context.Context) {
 	defer c.wg.Done()
 	defer func() {
 		if r := recover(); r != nil {
@@ -233,19 +274,19 @@ func (c *Conductor) runTargetInstance(id string, tgt Target) {
 		ID: id, Kind: "target", Type: tgt.Type(), Status: Status{State: StateConnecting},
 	})
 	for {
-		if err := tgt.Connect(c.ctx); err != nil {
+		if err := tgt.Connect(ctx); err != nil {
 			c.sink.Broadcast("connector.status", ConnectorStatus{
 				ID: id, Kind: "target", Type: tgt.Type(),
 				Status: Status{State: StateError, Detail: err.Error()},
 			})
 			if IsPermanent(err) {
 				log.Error("permanent connect failure (no retry)", "err", err)
-				<-c.ctx.Done()
+				<-ctx.Done()
 				return
 			}
 			log.Warn("connect failed, retrying", "err", err, "retryIn", c.reconnectEvery)
 			select {
-			case <-c.ctx.Done():
+			case <-ctx.Done():
 				return
 			case <-time.After(c.reconnectEvery):
 				continue
@@ -258,7 +299,7 @@ func (c *Conductor) runTargetInstance(id string, tgt Target) {
 		ID: id, Kind: "target", Type: tgt.Type(), Status: tgt.Status(),
 	})
 
-	<-c.ctx.Done()
+	<-ctx.Done()
 }
 
 // ConnectorStatus is broadcast to the UI whenever an instance changes state.
@@ -304,7 +345,11 @@ func (c *Conductor) Snapshot() []SnapshotConn {
 	defer c.mu.Unlock()
 	out := make([]SnapshotConn, 0, len(c.sources)+len(c.targets))
 	for id, s := range c.sources {
-		sc := SnapshotConn{ID: id, Kind: "source", Type: s.Type(), Status: s.Status(), Controls: s.Controls()}
+		// Status()/Controls() touch connector state; a panic in one instance
+		// must not make the whole UI snapshot endpoint fail.
+		sc := safe.Value(slog.With("source", id), "snapshot", func() SnapshotConn {
+			return SnapshotConn{ID: id, Kind: "source", Type: s.Type(), Status: s.Status(), Controls: s.Controls()}
+		})
 		sc.Page = c.pages[id]
 		for _, cfgSrc := range c.cfg.Sources {
 			if cfgSrc.ID == id {
@@ -315,7 +360,9 @@ func (c *Conductor) Snapshot() []SnapshotConn {
 		out = append(out, sc)
 	}
 	for id, t := range c.targets {
-		out = append(out, SnapshotConn{ID: id, Kind: "target", Type: t.Type(), Status: t.Status()})
+		out = append(out, safe.Value(slog.With("target", id), "snapshot", func() SnapshotConn {
+			return SnapshotConn{ID: id, Kind: "target", Type: t.Type(), Status: t.Status()}
+		}))
 	}
 	return out
 }
@@ -685,9 +732,21 @@ func (c *Conductor) armHold(b config.Binding) {
 		t.Stop()
 	}
 	c.holdTimers[key] = time.AfterFunc(d, func() {
+		defer safe.Recover(slog.With("binding", key), "hold timer")
 		c.mu.Lock()
 		delete(c.holdTimers, key)
+		ctx := c.ctx
 		c.mu.Unlock()
+		// After a shutdown/reload the timer may still fire once; sending then
+		// would target a closed instance. Drop it instead.
+		if ctx == nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
 		if act, ok := pressAction(b); ok && act.Address != "" {
 			c.send(b, act)
 		}
@@ -720,9 +779,11 @@ func (c *Conductor) updateFeedback(src Source, b config.Binding, on bool) {
 	if on {
 		req = ControlFeedback{LED: &LEDState{Mode: b.LEDMode(), Color: b.LEDColor()}}
 	}
-	if err := fb.SetControlFeedback(b.Control, req); err != nil {
-		slog.Debug("SetControlFeedback failed", "source", src.ID(), "control", b.Control, "err", err)
-	}
+	// LED updates go through vendor code (RtMidi send); contain panics and
+	// ignore failures - feedback is cosmetic, dispatch already happened.
+	_ = safe.Result(slog.With("source", src.ID()), "control feedback", func() error {
+		return fb.SetControlFeedback(b.Control, req)
+	})
 }
 
 // ActionReport is broadcast as "target.action" after each dispatch.
@@ -746,7 +807,13 @@ func (c *Conductor) send(b config.Binding, act Action) {
 	}
 
 	report := ActionReport{Binding: b.Key(), Ok: true, Action: act}
-	if err := tgt.Send(act); err != nil {
+	// A target implementation panicking on one action (bad arg type from a
+	// hand-edited config, UDP socket torn down mid-reload) must not stop the
+	// show: report it as a failed action and keep dispatching.
+	err := safe.Result(slog.With("target", b.Target), "target send", func() error {
+		return tgt.Send(act)
+	})
+	if err != nil {
 		report.Ok = false
 		report.Error = err.Error()
 		slog.Warn("send failed", "target", tgt.ID(), "err", err)
@@ -754,35 +821,55 @@ func (c *Conductor) send(b config.Binding, act Action) {
 	c.sink.Broadcast("target.action", report)
 }
 
+// closeInstance runs one connector Close(), containing panics.
+func (c *Conductor) closeInstance(kind, id string, close func() error) {
+	defer safe.Recover(slog.With(kind, id), "connector close")
+	if err := close(); err != nil {
+		slog.Debug("connector close failed", "kind", kind, "id", id, "err", err)
+	}
+}
+
 func (c *Conductor) shutdownInstances() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.reloadMu.Lock()
+	defer c.reloadMu.Unlock()
 	c.shutdownInstancesLocked()
 }
 
+// shutdownInstancesLocked stops every instance. Caller must hold reloadMu
+// (this is what makes Add/Wait safe against a concurrent Reload).
 func (c *Conductor) shutdownInstancesLocked() {
-	if c.cancel != nil {
-		c.cancel()
-	}
-	for key, t := range c.holdTimers {
-		t.Stop()
-		delete(c.holdTimers, key)
-	}
-	// Release the mutex while waiting: running goroutines in handleEvent/send
-	// may be blocked on c.mu.Lock() — holding it here would deadlock.
-	c.mu.Unlock()
-	c.wg.Wait()
 	c.mu.Lock()
-	for _, s := range c.sources {
-		_ = s.Close()
+	cancel := c.cancel
+	timers := c.holdTimers
+	sources := c.sources
+	targets := c.targets
+	c.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
 	}
-	for _, t := range c.targets {
-		_ = t.Close()
+	for _, t := range timers {
+		t.Stop()
 	}
-	// fresh context for next rebuild (Reload)
+	// Instances exit on cancellation; wait before closing their devices so a
+	// driver callback can never touch a closed port (use-after-free in RtMidi).
+	c.wg.Wait()
+
+	for id, src := range sources {
+		c.closeInstance("source", id, src.Close)
+	}
+	for id, tgt := range targets {
+		c.closeInstance("target", id, tgt.Close)
+	}
+
+	c.mu.Lock()
+	c.holdTimers = map[string]*time.Timer{}
+	// Fresh context for the next rebuild: instances created by a following
+	// Reload must not inherit the context we just cancelled.
 	parent := c.parentCtx
 	if parent == nil {
 		parent = context.Background()
 	}
 	c.ctx, c.cancel = context.WithCancel(parent)
+	c.mu.Unlock()
 }

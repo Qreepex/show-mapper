@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+
+	"github.com/Qreepex/show-mapper/internal/safe"
 )
 
 // watchConfig reloads the config file when it changes on disk (hand-edits).
@@ -35,7 +37,12 @@ func watchConfig(ctx context.Context, path string, onChange func()) {
 		if timer != nil {
 			timer.Stop()
 		}
-		timer = time.AfterFunc(300*time.Millisecond, onChange)
+		timer = time.AfterFunc(300*time.Millisecond, func() {
+			// Runs on a timer goroutine: a panic in the reload would kill the
+			// process (and with it a live show).
+			defer safe.Recover(slog.Default(), "config reload")
+			onChange()
+		})
 	}
 
 	for {

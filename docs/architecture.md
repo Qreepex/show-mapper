@@ -357,6 +357,41 @@ CGO is unavoidable for real device I/O (RtMidi C++). Therefore:
 
 ---
 
+## 8.1 Failure containment (live-show hardening)
+
+The app runs unattended in front of an audience, so a panic anywhere is a show
+stopper. Every goroutine we own is panic-isolated, and the helpers live in
+`internal/safe` (`Recover`, `Go`, `Result`, `Value`/`ValueOK` - they log the
+panic **with a stack** so it stays fixable):
+
+| Where | Guard |
+| --- | --- |
+| HTTP handlers | `recoverPanics` middleware: a panicking handler answers JSON 500 instead of dropping the socket; WS upgrades still work (the wrapper implements `Unwrap`) |
+| WebSocket clients | per-client state machine: removal is idempotent (`removed` flag + membership check), `send` is closed exactly once, `CloseNow` under the hub lock, writer+keepalive goroutines joined before the handler returns |
+| WS writers / keepalive / client handlers / envelope marshal / snapshot producer | all four recovered individually |
+| Conductor instance loops | recovered per instance (already existed) **and** per event dispatch, so one malformed event cannot stop a board |
+| Hold timers | recovered, and they drop the action once the conductor context is cancelled (no sending into a closed instance) |
+| `Target.Send` / `FeedbackSink` / connector `Close` / `Status`+`Controls` in `Snapshot()` | recovered; a failing target reports `ok:false` and dispatch continues |
+| Connector driver callbacks | RtMidi's native callback and the gamepad pump goroutines (evdev/XInput/IOKit) are recovered - these run on vendor threads where a panic would abort the process |
+| Config reload (`PUT /api/config`, fs-watcher debounce timer, startup update check) | recovered; the fs-watcher reload is panic-isolated in its timer goroutine |
+
+**Reload is serialized and ordered.** `Conductor.Reload` holds a dedicated
+`reloadMu` across teardown+rebuild, so a UI save racing the fs-watcher reload
+can no longer run `WaitGroup.Add` concurrently with `Wait` (a runtime panic).
+A config save applies in this order: validate/normalize -> `Reload` (restarts
+instances) -> write file -> broadcast. If the file write fails the runtime is
+rolled back, so the running config and the on-disk file never disagree.
+Instance goroutines receive their `context.Context` as an argument instead of
+reading `c.ctx` (which a reload replaces), and a `Reload` before `Run` only
+swaps the config - spawning instances early used to orphan them and hang
+shutdown forever.
+
+WebSocket liveness: clients are pinged every 30 s (10 s timeout) so half-open
+connections (laptop lid closed, wifi drop) are reaped instead of piling up for
+the length of a show.
+
+---
+
 ## 9. Security model (v1)
 
 Trusted-show-network assumption. The HTTP server defaults to localhost; when

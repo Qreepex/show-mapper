@@ -5,6 +5,64 @@ All notable changes to show-mapper. Format follows
 [semantic versioning](https://semver.org/) (`vMAJOR.MINOR.PATCH`, pre-1.0:
 minor = features, patch = fixes).
 
+## [Unreleased]
+
+A reliability release for live use. The reported crash was a WebSocket client
+being unregistered twice ("`close of closed channel`", recovered by net/http so
+the process survived but the connection and its goroutines leaked). Fixing it
+turned up three more crash/teardown bugs in the same class, all fixed here, plus
+panic isolation for every goroutine the app owns.
+
+### Fixed
+
+- **WebSocket double-unregister panic** (`internal/server/hub.go`). A slow
+  client dropped by `Broadcast` and the same client's reader loop both called
+  `removeLocked`, which closed an already-closed channel. Client removal is now
+  idempotent (membership check + `removed` flag), the queue is closed exactly
+  once, and every enqueue checks the same flag while holding the hub lock.
+  Reproduced against the previous code, covered by
+  `TestHubChurnUnderBroadcastStorm` (60 clients churning under a broadcast
+  storm) and `TestHubDoubleRemoveDoesNotPanic`.
+- **`Broadcast` could block the whole hub.** Payload marshalling happened under
+  the hub mutex and `Close()` (up to a 5 s handshake) was called while holding
+  it. Marshalling moved out of the lock and dropping now uses `CloseNow`.
+- **Dead WebSocket clients accumulated.** Half-open connections (lid closed,
+  wifi drop) were never reaped; clients are now pinged every 30 s and dropped
+  if they do not answer within 10 s. Writer and keepalive goroutines are joined
+  before the handler returns, so nothing outlives a connection.
+- **Concurrent config reloads could panic the process.** A UI save (`PUT
+  /api/config`) racing the fs-watcher reload could run `WaitGroup.Add`
+  concurrently with `Wait` ("sync: WaitGroup misuse"). `Reload` is now
+  serialized by a dedicated mutex; instance goroutines receive their context as
+  an argument instead of reading the (replaced) `c.ctx`.
+- **`Reload` before `Run` orphaned instances forever**, hanging every later
+  shutdown. A pre-`Run` reload now only swaps the config; instances start in
+  `Run`. Covered by `TestReloadBeforeRunDoesNotOrphanInstances`.
+- **A failed config save left runtime and file disagreeing.** Save order is now
+  validate -> reload -> write -> broadcast, with a rollback of the runtime if
+  the write fails.
+- **A hold timer could fire after shutdown** and send into a closed instance; it
+  now returns early once the conductor context is cancelled.
+- **`wg.Add` during teardown / lock held across `wg.Wait`**: `Reload`'s teardown
+  no longer waits while holding the config mutex, and connector `Close()` calls
+  are made outside it.
+
+### Added
+
+- `internal/safe`: tiny panic-containment helpers (`Recover`, `Go`, `Result`,
+  `Value`, `ValueOK`) that log the panic together with a stack trace.
+- Panic isolation for everything the app starts: HTTP handlers (now answer a
+  JSON 500 instead of dropping the connection), the RtMidi native callback,
+  gamepad read/poll/pump goroutines, config-reload timers, the startup update
+  check, hold timers, `Target.Send`, LED feedback, connector `Close`, and the
+  per-connector `Status`/`Controls` calls used by the UI snapshot.
+
+### Documentation
+
+- `docs/architecture.md` §8.1 documents the failure-containment model and the
+  reload ordering guarantees; `docs/protocols.md` documents WS liveness pings
+  and the JSON error shape for internal (500) failures.
+
 ## [0.2.4] - 2026-12-19
 
 A process release: the project's contribution rules are now written down and
