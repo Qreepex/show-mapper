@@ -4,8 +4,8 @@
   // action, and let any numeric action parameter count up per binding
   // (e.g. 15 keyboard keys → executors 101–115 on page 4). Existing
   // bindings with the same source/control/trigger are skipped.
-  import type { ActionPreset, Binding, Mode, Trigger } from "$lib/types";
-  import { LED_COLORS, LED_MODES } from "$lib/options";
+  import type { ActionPreset, Binding, Mode, Trigger } from "#lib/types.js";
+  import { LED_COLORS, LED_MODES } from "#lib/options.js";
   import Button from "./Button.svelte";
   import Card from "./Card.svelte";
   import CheckboxInput from "./CheckboxInput.svelte";

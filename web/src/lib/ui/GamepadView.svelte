@@ -3,8 +3,8 @@
   // pressed and where each axis sits (0..1, with the same normalization the
   // connector applies). It doubles as the "learn" view while mapping: the
   // control ID under each element is exactly what a binding references.
-  import { live } from "$lib/ws.svelte";
-  import type { Control, SourceEvent } from "$lib/types";
+  import { live } from "#lib/ws.svelte.js";
+  import type { Control, SourceEvent } from "#lib/types.js";
 
   let { sourceId, controls = [] }: { sourceId: string; controls: Control[] } = $props();
 

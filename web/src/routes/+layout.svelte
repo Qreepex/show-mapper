@@ -1,6 +1,6 @@
 <script lang="ts">
-  import TopNav from "$lib/ui/TopNav.svelte";
-  import { live } from "$lib/ws.svelte";
+  import TopNav from "#lib/ui/TopNav.svelte";
+  import { live } from "#lib/ws.svelte.js";
   import "../app.css";
 
   let { children } = $props();

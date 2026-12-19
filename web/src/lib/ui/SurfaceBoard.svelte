@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Control } from "$lib/types";
-  import { live } from "$lib/ws.svelte";
+  import type { Control } from "#lib/types.js";
+  import { live } from "#lib/ws.svelte.js";
 
   // Renders one virtual surface instance as a playable board
   // (8×8 pads, buttons row, fader bank) and injects events via WS.

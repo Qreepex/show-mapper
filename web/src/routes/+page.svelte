@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { api, ApiError } from "$lib/api";
-  import Button from "$lib/ui/Button.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import Msg from "$lib/ui/Msg.svelte";
-  import PageHeader from "$lib/ui/PageHeader.svelte";
-  import StatusDot from "$lib/ui/StatusDot.svelte";
-  import { live } from "$lib/ws.svelte";
+  import { api, ApiError } from "#lib/api.js";
+  import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import Msg from "#lib/ui/Msg.svelte";
+  import PageHeader from "#lib/ui/PageHeader.svelte";
+  import StatusDot from "#lib/ui/StatusDot.svelte";
+  import { live } from "#lib/ws.svelte.js";
   import { onMount } from "svelte";
 
   let inspectResult = $state<string | null>(null);

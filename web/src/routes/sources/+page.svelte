@@ -1,20 +1,20 @@
 <script lang="ts">
-  import { api } from "$lib/api";
-  import { ConfigDraft } from "$lib/draft.svelte";
-  import Badge from "$lib/ui/Badge.svelte";
-  import Button from "$lib/ui/Button.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import ImportButton from "$lib/ui/ImportButton.svelte";
-  import LinkButton from "$lib/ui/LinkButton.svelte";
-  import NumberInput from "$lib/ui/NumberInput.svelte";
-  import PageBar from "$lib/ui/PageBar.svelte";
-  import PageHeader from "$lib/ui/PageHeader.svelte";
-  import SaveBar from "$lib/ui/SaveBar.svelte";
-  import SelectInput from "$lib/ui/SelectInput.svelte";
-  import TextInput from "$lib/ui/TextInput.svelte";
-  import WarningBanner from "$lib/ui/WarningBanner.svelte";
+  import { api } from "#lib/api.js";
+  import { ConfigDraft } from "#lib/draft.svelte.js";
+  import Badge from "#lib/ui/Badge.svelte";
+  import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import ImportButton from "#lib/ui/ImportButton.svelte";
+  import LinkButton from "#lib/ui/LinkButton.svelte";
+  import NumberInput from "#lib/ui/NumberInput.svelte";
+  import PageBar from "#lib/ui/PageBar.svelte";
+  import PageHeader from "#lib/ui/PageHeader.svelte";
+  import SaveBar from "#lib/ui/SaveBar.svelte";
+  import SelectInput from "#lib/ui/SelectInput.svelte";
+  import TextInput from "#lib/ui/TextInput.svelte";
+  import WarningBanner from "#lib/ui/WarningBanner.svelte";
   import { onMount } from "svelte";
 
   const d = new ConfigDraft();

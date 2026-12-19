@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { api } from "$lib/api";
-  import { ConfigDraft } from "$lib/draft.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import CheckboxInput from "$lib/ui/CheckboxInput.svelte";
-  import Field from "$lib/ui/Field.svelte";
-  import ImportButton from "$lib/ui/ImportButton.svelte";
-  import LinkButton from "$lib/ui/LinkButton.svelte";
-  import PageHeader from "$lib/ui/PageHeader.svelte";
-  import SaveBar from "$lib/ui/SaveBar.svelte";
-  import TextInput from "$lib/ui/TextInput.svelte";
-  import { live } from "$lib/ws.svelte";
+  import { api } from "#lib/api.js";
+  import { ConfigDraft } from "#lib/draft.svelte.js";
+  import Card from "#lib/ui/Card.svelte";
+  import CheckboxInput from "#lib/ui/CheckboxInput.svelte";
+  import Field from "#lib/ui/Field.svelte";
+  import ImportButton from "#lib/ui/ImportButton.svelte";
+  import LinkButton from "#lib/ui/LinkButton.svelte";
+  import PageHeader from "#lib/ui/PageHeader.svelte";
+  import SaveBar from "#lib/ui/SaveBar.svelte";
+  import TextInput from "#lib/ui/TextInput.svelte";
+  import { live } from "#lib/ws.svelte.js";
   import { onMount } from "svelte";
 
   // Application-level settings only. Sources / Targets / Boards have their

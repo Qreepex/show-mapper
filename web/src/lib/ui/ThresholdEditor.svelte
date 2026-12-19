@@ -2,7 +2,7 @@
   // ThresholdEditor configures the "axis as button" conversion: an analog
   // control (trigger, stick, pedal) becomes a button that presses above the
   // level and releases below level - hysteresis.
-  import type { Binding } from "$lib/types";
+  import type { Binding } from "#lib/types.js";
   import NumberInput from "./NumberInput.svelte";
 
   let { binding }: { binding: Binding } = $props();

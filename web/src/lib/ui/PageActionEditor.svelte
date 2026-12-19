@@ -2,7 +2,7 @@
   // PageActionEditor picks what a `type: page` binding does: jump to a page, or
   // step to the next/previous one (wrapping). Page switching is local to the
   // source, so no target is involved.
-  import type { Binding } from "$lib/types";
+  import type { Binding } from "#lib/types.js";
   import SelectInput from "./SelectInput.svelte";
 
   let {

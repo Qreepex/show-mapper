@@ -3,8 +3,8 @@
   // (see lib/warnings.ts): bindings pointing at a removed/renamed source or
   // target. It is informational - saving still works - but silently inactive
   // mappings are exactly what nobody notices during a show, so make them loud.
-  import type { Config } from "$lib/types";
-  import { draftWarnings } from "$lib/warnings";
+  import type { Config } from "#lib/types.js";
+  import { draftWarnings } from "#lib/warnings.js";
 
   let { cfg, onfix }: { cfg: Config | null; onfix?: () => void } = $props();
 

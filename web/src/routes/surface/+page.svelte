@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { api } from "$lib/api";
-  import type { Config } from "$lib/types";
-  import Button from "$lib/ui/Button.svelte";
-  import Card from "$lib/ui/Card.svelte";
-  import EmptyState from "$lib/ui/EmptyState.svelte";
-  import GamepadView from "$lib/ui/GamepadView.svelte";
-  import Msg from "$lib/ui/Msg.svelte";
-  import PageBar from "$lib/ui/PageBar.svelte";
-  import PageHeader from "$lib/ui/PageHeader.svelte";
-  import SurfaceBoard from "$lib/ui/SurfaceBoard.svelte";
-  import { live } from "$lib/ws.svelte";
+  import { api } from "#lib/api.js";
+  import type { Config } from "#lib/types.js";
+  import Button from "#lib/ui/Button.svelte";
+  import Card from "#lib/ui/Card.svelte";
+  import EmptyState from "#lib/ui/EmptyState.svelte";
+  import GamepadView from "#lib/ui/GamepadView.svelte";
+  import Msg from "#lib/ui/Msg.svelte";
+  import PageBar from "#lib/ui/PageBar.svelte";
+  import PageHeader from "#lib/ui/PageHeader.svelte";
+  import SurfaceBoard from "#lib/ui/SurfaceBoard.svelte";
+  import { live } from "#lib/ws.svelte.js";
   import { onMount } from "svelte";
 
   // The virtual surface: play a `sim` source right here in the browser.
