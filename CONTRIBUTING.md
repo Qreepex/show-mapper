@@ -19,7 +19,19 @@ Dev loop: `make run` (API :8484) + `make web-dev` (UI :5173, hot reload).
 
 ## Ground rules
 
+- **Branches + PRs only.** Never commit or push directly to `main`. Branch off
+  an up-to-date `main` (`feat/<slug>`, `fix/<slug>`, `docs/<slug>`,
+  `chore/<slug>`, `deps/<slug>`), open a PR, and squash-merge once CI is green.
+  The only exception is an urgent revert that cannot wait for review.
+- **Split work into reasonable commits.** Each commit should build and be
+  reviewable on its own (schema/type change → implementation → tests → docs)
+  rather than one big "wip" commit. Squash-merge keeps `main` tidy, but the PR
+  diff should still tell the story step by step.
 - **Small, focused PRs.** One connector / one profile / one fix per PR.
+- **Release only on explicit request.** Merging a PR never implies a release.
+  Tags and GitHub releases are created only when the maintainer asks for them,
+  because a tag triggers `.github/workflows/release.yml` for all five platforms
+  and publishes publicly. See [docs/releasing.md](docs/releasing.md).
 - `make check` green before review: gofmt, `go vet`, `go test`,
   `npm run check`, `npm run build`.
 - Conventional commits: `feat(midi): add apc-40 profile`, `fix(osc): …`.

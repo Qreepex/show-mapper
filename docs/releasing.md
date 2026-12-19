@@ -129,7 +129,54 @@ final `go build` with real SPA, **generated-types freshness**
 (`go tool tygo generate && git diff --exit-code`). Dependabot watches go.mod,
 web/npm and actions weekly (`.github/dependabot.yml`).
 
-## Branching
+## Branching & workflow
 
-`main` = always releasable; feature branches → PR (template provided) →
-squash merge. Tags only on main.
+`main` = always releasable. **All changes go through a feature branch and a
+PR; nothing is committed or pushed to `main` directly.** The only exception is
+an urgent revert that cannot wait for review.
+
+```bash
+git switch main && git pull                      # start from current main
+git switch -c fix/gamepad-deadzone               # typed branch name
+git commit -m "fix(gamepad): add axis dead zone"  # reasonable, separate steps
+git commit -m "test(gamepad): cover dead-zone rescaling"
+git push -u origin fix/gamepad-deadzone
+gh pr create --fill                              # CI must go green
+gh pr merge --squash --delete-branch             # merge only when green
+```
+
+Branch names: `feat/<slug>`, `fix/<slug>`, `docs/<slug>`, `chore/<slug>`,
+`deps/<slug>`. One logical change per branch.
+
+**Split the work into reasonable commits** - each one buildable and reviewable
+on its own (schema/type change → implementation → tests → docs), not a single
+giant "wip" commit. Squash-merge keeps `main`'s history linear; the PR diff is
+where the step-by-step story lives.
+
+Never merge a red PR, and never bypass a failing job (`--admin`,
+`--no-verify`). If CI is wrong, fix CI in its own PR first.
+
+## Releasing is a separate, explicitly requested step
+
+**Merging a PR never implies a release.** Do not create or push a tag unless
+the user explicitly asks for it - a tag push fires `release.yml` for all five
+platforms and publishes a public GitHub release.
+
+When asked to release, in this order:
+
+1. **Verify** on an up-to-date `main`: `make check`, `make matrix`,
+   `CGO_ENABLED=1 go build ./...`, a smoke run of the binary, and
+   `go tool tygo generate && git diff --exit-code -- web/src/lib/generated`.
+2. **Bump any pins the change made stale** - CI/release `node-version`,
+   `go-version`, toolchain versions in the workflow files. A tag is a bad place
+   to discover that the release workflow cannot build the project.
+3. **Write the `CHANGELOG.md` section** (see below) and land it in a commit on
+   `main` - the tag, the changelog and the release notes must agree.
+4. **Tag and push:** `git tag -a vX.Y.Z -m "vX.Y.Z - <headline>" && git push origin vX.Y.Z`.
+5. **Verify the published artifacts**, not just green CI: download one asset,
+   check it against `checksums.txt`, run `<binary> version`, and smoke-run it
+   (embedded SPA serves, `/api/meta` answers).
+6. **Reword the auto-generated release notes** if `generate_release_notes`
+   produced only PR titles; reuse the changelog section.
+
+Tags only on `main`. Pre-1.0: minor = features, patch = fixes.

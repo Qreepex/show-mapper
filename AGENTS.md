@@ -25,6 +25,42 @@ via `PUT /api/config`.
 
 CI runs: `go vet`, `go test`, `go build` (CGO off), `npm run check`, `npm run build`, golangci-lint. **Keep `make check` green.**
 
+## Git workflow (mandatory - no direct commits to `main`)
+
+Every change goes through a **feature branch + PR**, never a direct commit or
+push to `main`. This applies to agents and humans alike; the only exception is
+a revert that must land faster than a PR can be reviewed (say so in the commit).
+
+1. **Branch** off an up-to-date `main` with a typed name:
+   `feat/<slug>`, `fix/<slug>`, `docs/<slug>`, `chore/<slug>`, `deps/<slug>`.
+   One logical change per branch - do not bundle unrelated fixes.
+2. **Commit in reasonable, self-contained steps** (conventional commits, see
+   naming below). Each commit should build and be reviewable on its own, so a
+   reviewer can follow the change: schema/type change → implementation →
+   tests → docs. Squash-merge keeps `main` history tidy, but do not write one
+   giant "wip" commit instead of splitting real steps.
+3. **Open a PR** describing what and why, listing the verification actually
+   run (`make check`, CI job names, manual/hardware checks). CI must be green.
+4. **Merge the PR** (squash) once green. Never merge a red PR and never bypass
+   a failing job with `--admin` or `--no-verify`.
+5. **Only after the merge, and only when the user explicitly asks to release:**
+   build, tag, and release.
+
+### Release is a separate, explicit step
+
+**Never tag, push a tag, or publish a release unless the user explicitly asks
+for it in that conversation.** Do not treat "finish the task", "ship it", or a
+merged PR as release permission - a tag fires `.github/workflows/release.yml`
+for all five platforms and publishes a public GitHub release.
+
+When asked to release: verify first (`make check`, `make matrix`, `CGO_ENABLED=1 go build`,
+smoke-run the binary, `go tool tygo generate` fresh), then add the
+`CHANGELOG.md` section, bump any workflow pins the change requires, land that
+in a commit, and only then create the annotated tag on `main`. After the
+workflow finishes, verify the **published artifacts** (checksum + `version` +
+a smoke run), not just that CI went green. Full procedure:
+`docs/releasing.md`.
+
 ## Architecture invariants (do not break)
 
 0. **Core is generic; modules are self-contained.** No device/vendor/console
@@ -134,6 +170,8 @@ Update `docs/protocols.md` + the Go structs + `make types` in the same PR.
 - WS types: `<domain>.<action>` (`source.event`, `target.action`,
   `connector.status`, `state.snapshot`, `config.updated`, `client.*` reserved).
 - Tags: `v<semver>`; release artifacts `show-mapper_<ver>_<os>_<arch>.{zip,tar.gz}`.
+- Branches: `<type>/<slug>` (`feat/`, `fix/`, `docs/`, `chore/`, `deps/`);
+  `main` is never pushed to directly.
 - Commits: conventional (`feat(scope): …`); scopes: midi|osc|core|server|web|ci|docs.
 
 ## Gotchas collection
