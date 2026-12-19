@@ -4,11 +4,14 @@ package midi
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
 	rtmidi "gitlab.com/gomidi/rtmididrv/imported/rtmidi"
+
+	"github.com/Qreepex/show-mapper/internal/safe"
 )
 
 // RtMidi is a cross-platform C++ wrapper (bundled with this dependency) around
@@ -83,7 +86,12 @@ func (rtHW) Open(match string, onMessage func(data []byte)) (Conn, error) {
 		in.Destroy()
 		return nil, err
 	}
+	// RtMidi invokes this callback on its own native driver thread. A panic
+	// here cannot be recovered by net/http or the conductor's goroutine
+	// guards - it would abort the whole process (native code below us). So
+	// the callback itself is panic-isolated.
 	if err := in.SetCallback(func(_ rtmidi.MIDIIn, msg []byte, _ float64) {
+		defer safe.Recover(slog.Default(), "midi callback")
 		onMessage(msg)
 	}); err != nil {
 		in.Destroy()

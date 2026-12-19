@@ -18,12 +18,14 @@ package gamepad
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"syscall"
 	"time"
 	"unsafe"
 
 	"github.com/Qreepex/show-mapper/internal/core"
+	"github.com/Qreepex/show-mapper/internal/safe"
 )
 
 func NewHW() (HW, error) {
@@ -258,7 +260,7 @@ func (xinputHW) Open(req OpenRequest, onEvent func(RawEvent)) (Conn, error) {
 		controls: xinputControls(),
 		done:     make(chan struct{}),
 	}
-	go conn.poll(procs, onEvent)
+	safe.Go(slog.Default(), "gamepad poll", func() { conn.poll(procs, onEvent) })
 	return conn, nil
 }
 
