@@ -83,43 +83,121 @@ func TestHubDoubleRemoveDoesNotPanic(t *testing.T) {
 	}
 }
 
-// A slow client (never reading) must be dropped without panicking, and while
-// other clients keep receiving.
-func TestHubDropsSlowClientAndKeepsFastOne(t *testing.T) {
+// A client that keeps reading receives everything the hub sends at a rate a
+// healthy client can follow. (A tight synchronous flood outruns ANY client -
+// the hub's job is to drop the ones that fall behind, not to apply back
+// pressure to the show, so "fast survives a 1000-message burst" is not a
+// property we can or should assert.)
+func TestHubDeliversToDrainingClient(t *testing.T) {
+	h := NewHub()
+	srv := newWSTestServer(t, h)
+	c := dial(t, srv)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for h.ClientCount() != 1 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	const n = 100 // < clientSendBuffer, so no drop is possible
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for i := 0; i < n; i++ {
+		h.Broadcast("source.event", map[string]any{"i": i})
+		time.Sleep(time.Millisecond) // let the writer keep up
+	}
+	got := 0
+	for got < n {
+		if _, _, err := c.Read(ctx); err != nil {
+			t.Fatalf("read %d/%d: %v", got, n, err)
+		}
+		got++
+	}
+}
+
+// The slow-consumer drop path, tested deterministically: a full queue must
+// report "cannot enqueue" instead of blocking, and dropping must be safe to
+// repeat. (Driving this through a real socket depends on when the TCP window
+// fills, which is not something a test should race.)
+func TestHubEnqueueAndDropAreIdempotent(t *testing.T) {
+	h := NewHub()
+	c := &wsClient{send: make(chan []byte, 1)}
+	h.clients[c] = struct{}{}
+
+	h.mu.Lock()
+	if !h.enqueueLocked(c, []byte("first")) {
+		t.Fatal("first enqueue should succeed")
+	}
+	if h.enqueueLocked(c, []byte("second")) {
+		t.Fatal("enqueue must not block or succeed on a full queue")
+	}
+
+	// Broadcast of a full queue drops the client, exactly once.
+	h.removeLocked(c)
+	if got := len(h.clients); got != 0 {
+		t.Fatalf("client not removed: %d left", got)
+	}
+	// Repeat removals must be silent no-ops (this is the reported panic).
+	h.removeLocked(c)
+	h.removeLocked(c)
+	if h.enqueueLocked(c, []byte("third")) {
+		t.Fatal("enqueue must fail for a removed client")
+	}
+	h.mu.Unlock()
+
+	// The channel was closed exactly once: ranging terminates.
+	drained := 0
+	for range c.send {
+		drained++
+	}
+	if drained != 1 {
+		t.Fatalf("drained %d buffered frames, want 1", drained)
+	}
+	if got := h.ClientCount(); got != 0 {
+		t.Fatalf("client count = %d", got)
+	}
+}
+
+// A flood must never block, panic or leak the hub, even if clients vanish
+// mid-flight (the reported crash happened under exactly this shape).
+func TestHubFloodWithVanishingClients(t *testing.T) {
 	h := NewHub()
 	srv := newWSTestServer(t, h)
 
-	// Fast client: reads continuously.
-	fast := dial(t, srv)
-	// Slow client: never reads; the socket buffer eventually fills, but with a
-	// tiny custom queue we do not need a real TCP stall - see below.
-	slow := dial(t, srv)
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c, _, err := websocket.Dial(context.Background(), wsURL(srv), nil)
+			if err != nil {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+			_ = c.CloseNow() // vanish without a close handshake
+		}()
+	}
+
+	done := make(chan struct{})
+	go func() {
+		for i := 0; i < 500; i++ {
+			h.Broadcast("source.event", map[string]any{"i": i})
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Broadcast blocked")
+	}
+	wg.Wait()
 
 	deadline := time.Now().Add(3 * time.Second)
-	for h.ClientCount() < 2 && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
+	for h.ClientCount() != 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
 	}
-	if h.ClientCount() != 2 {
-		t.Fatalf("expected 2 clients, got %d", h.ClientCount())
+	if got := h.ClientCount(); got != 0 {
+		t.Fatalf("leaked %d clients", got)
 	}
-
-	// Flood: slow's 128-slot queue fills up quickly.
-	payload := strings.Repeat("x", 4096)
-	for i := 0; i < 1000; i++ {
-		h.Broadcast("source.event", map[string]any{"pad": payload})
-	}
-
-	// Fast client still gets data; slow client is gone (or going away).
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	if _, _, err := fast.Read(ctx); err != nil {
-		t.Fatalf("fast client should still receive: %v", err)
-	}
-	//nolint:errcheck // draining whatever landed, then it errors out
-	_, _, _ = slow.Read(ctx)
-
-	// No panic is the assertion. Also assert the hub stays usable.
-	h.Broadcast("source.event", map[string]any{"ok": true})
 }
 
 // Broadcast must work with zero clients (health checks, startup bursts).
@@ -298,7 +376,7 @@ func TestRecoverPanicsMiddleware(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", res.StatusCode)
 	}

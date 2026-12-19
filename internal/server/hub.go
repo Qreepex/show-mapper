@@ -136,8 +136,10 @@ func (h *Hub) removeLocked(c *wsClient) {
 	close(c.send) // wakes the writer loop; exactly once, guaranteed by c.removed
 	// CloseNow, not Close: Close performs a close handshake and can wait up to
 	// 5 s, which would block every Broadcast while we hold h.mu.
-	if err := c.conn.CloseNow(); err != nil {
-		slog.Debug("hub: close client", "err", err)
+	if c.conn != nil {
+		if err := c.conn.CloseNow(); err != nil {
+			slog.Debug("hub: close client", "err", err)
+		}
 	}
 }
 
