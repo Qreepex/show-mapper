@@ -5,13 +5,17 @@ All notable changes to show-mapper. Format follows
 [semantic versioning](https://semver.org/) (`vMAJOR.MINOR.PATCH`, pre-1.0:
 minor = features, patch = fixes).
 
-## [Unreleased]
+## [0.2.5] - 2026-12-19
 
-A reliability release for live use. The reported crash was a WebSocket client
-being unregistered twice ("`close of closed channel`", recovered by net/http so
-the process survived but the connection and its goroutines leaked). Fixing it
-turned up three more crash/teardown bugs in the same class, all fixed here, plus
-panic isolation for every goroutine the app owns.
+A reliability release for live use: it fixes the reported WebSocket crash and
+the crash/teardown bugs found while fixing it, and isolates every goroutine the
+app starts. No config schema, wire-protocol or asset-naming change, so an
+in-place self-update is safe.
+
+The reported crash was a WebSocket client being unregistered twice ("`close of
+closed channel`", recovered by net/http so the process survived but the
+connection and its goroutines leaked). Fixing it turned up more
+crash/teardown bugs in the same class, all fixed here.
 
 ### Fixed
 
@@ -20,9 +24,9 @@ panic isolation for every goroutine the app owns.
   `removeLocked`, which closed an already-closed channel. Client removal is now
   idempotent (membership check + `removed` flag), the queue is closed exactly
   once, and every enqueue checks the same flag while holding the hub lock.
-  Reproduced against the previous code, covered by
-  `TestHubChurnUnderBroadcastStorm` (60 clients churning under a broadcast
-  storm) and `TestHubDoubleRemoveDoesNotPanic`.
+  Reproduced against the previous code (identical stack, then a hang), covered
+  by `TestHubEnqueueAndDropAreIdempotent`,
+  `TestHubFloodWithVanishingClients` and `TestHubChurnUnderBroadcastStorm`.
 - **`Broadcast` could block the whole hub.** Payload marshalling happened under
   the hub mutex and `Close()` (up to a 5 s handshake) was called while holding
   it. Marshalling moved out of the lock and dropping now uses `CloseNow`.
@@ -43,9 +47,11 @@ panic isolation for every goroutine the app owns.
   the write fails.
 - **A hold timer could fire after shutdown** and send into a closed instance; it
   now returns early once the conductor context is cancelled.
-- **`wg.Add` during teardown / lock held across `wg.Wait`**: `Reload`'s teardown
-  no longer waits while holding the config mutex, and connector `Close()` calls
-  are made outside it.
+- **Teardown ran connector `Close()` while holding the config mutex**, and
+  `shutdownInstancesLocked` silently unlocked/re-locked `c.mu` behind its
+  caller's back. Teardown now snapshots what it needs, closes outside the lock,
+  and the "caller holds `reloadMu`" contract is explicit.
+- **`removeLocked` nil-dereferenced** on a client without a connection.
 
 ### Added
 
