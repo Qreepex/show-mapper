@@ -1,10 +1,10 @@
 module github.com/Qreepex/show-mapper
 
-go 1.24
+go 1.26
 
 require (
 	github.com/blang/semver v3.5.1+incompatible
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.17
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/hypebeast/go-osc v0.0.0-20220308234300-cec5a8a1e5f5
 	github.com/rhysd/go-github-selfupdate v1.2.3
